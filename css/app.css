@@ -335,3 +335,39 @@ details.group summary { cursor: pointer; font-weight: 800; padding: 10px 0; }
 /* Keep the top bar on one line on small phones */
 .top .right { gap: 4px; }
 @media (max-width: 420px) { .top .iconbtn { padding: 6px 9px; font-size: 13px; } .top .logo { font-size: 22px; } }
+
+/* ───────── Bottom tabs: Tonight · My food · Us · History ───────── */
+.wrap.has-tabs { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--bg2); border-top: var(--border-w) solid var(--line);
+  padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px));
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; justify-content: center;
+  background: transparent; border: 0; color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer; border-radius: 12px;
+}
+.tab.on { color: var(--accent); }
+@media (min-width: 600px) { .tabbar { left: 50%; right: auto; width: 560px; transform: translateX(-50%); border-left: var(--border-w) solid var(--line); border-right: var(--border-w) solid var(--line); } }
+
+[data-style='seventies'] .tabbar {
+  left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 6px; gap: 4px;
+  background: var(--bg2); border: 0; border-radius: 999px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+@media (min-width: 600px) { [data-style='seventies'] .tabbar { left: 50%; right: auto; width: 536px; } }
+[data-style='seventies'] .tab { border-radius: 999px; min-height: 50px; }
+[data-style='seventies'] .tab.on { background: var(--accent); color: var(--accent-ink); }
+[data-style='seventies'] .top { padding-top: 14px; }
+
+[data-style='poster'] .tabbar { background: #fff; border-top: 3px solid #000; }
+[data-style='poster'] .tab { color: #000; border-radius: 0; }
+[data-style='poster'] .tab + .tab { border-left: 3px solid #000; }
+[data-style='poster'] .tab.on { background: #1a2eb8; color: #fff; }
+
+[data-style='luxury'] .tabbar { background: #fff; border-top: 1px solid #000; }
+[data-style='luxury'] .tab { color: #555; font-family: var(--font-display); font-size: 16px; font-weight: 400; border-radius: 0; }
+[data-style='luxury'] .tab svg { display: none; }
+[data-style='luxury'] .tab.on { color: #000; font-style: italic; box-shadow: inset 0 3px 0 #000; }
+/* Keep the swipe buttons above the tab bar on a phone screen */
+.has-tabs .deck { height: max(300px, calc(100svh - 480px)); min-height: 300px; }

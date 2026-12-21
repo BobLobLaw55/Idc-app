@@ -52,7 +52,7 @@ function validRoute(r) {
   if (!me) return r === 'seat';
   const s = ses();
   const name = r.split(':')[0];
-  if (['seat', 'vibes', 'profile'].includes(name)) return true;
+  if (['seat', 'vibes', 'profile', 'myfood', 'us', 'history'].includes(name)) return true;
   if (!s) return false;
   if (['setup', 'lobby'].includes(name)) return true;
   if (name === 'swipe' || name === 'review') return myRound()?.status !== 'idle';
@@ -61,9 +61,11 @@ function validRoute(r) {
   return false;
 }
 
+const TAB_ROUTES = ['myfood', 'us', 'history'];
+const isTabRoute = (r) => TAB_ROUTES.includes(String(r || '').split(':')[0]);
 function go(r, { focus = true } = {}) {
-  if (r !== 'profile' && route !== 'profile') ui.lastRoute = route;
-  if (r === 'profile') ui.lastRoute = route;
+  if (r === 'profile') r = 'myfood';
+  if (!isTabRoute(route) && route) ui.lastRoute = route; // remember where Tonight left off
   route = r;
   try { sessionStorage.setItem('idc.v2.route', r); } catch { /* ignore */ }
   render();
@@ -83,16 +85,19 @@ function backTarget() {
     final: 'lobby',
     details: 'final',
     result: 'final',
-    profile: ui.lastRoute && ui.lastRoute !== 'profile' ? ui.lastRoute : defaultRoute(),
+    profile: ui.lastRoute && !isTabRoute(ui.lastRoute) ? ui.lastRoute : defaultRoute(),
+    myfood: ui.lastRoute && !isTabRoute(ui.lastRoute) ? ui.lastRoute : defaultRoute(),
+    us: ui.lastRoute && !isTabRoute(ui.lastRoute) ? ui.lastRoute : defaultRoute(),
+    history: ui.lastRoute && !isTabRoute(ui.lastRoute) ? ui.lastRoute : defaultRoute(),
   }[name];
 }
 
 // ───────────────────────── styles (look only; logic untouched)
-const STYLES = ['original', 'luxury', 'poster', 'seventies'];
+const STYLES = ['seventies', 'poster', 'luxury', 'original'];
 const STYLE_NAMES = { original: 'Original', luxury: 'Luxury', poster: 'Poster', seventies: '70s warm' };
 const STYLE_THEME_COLOR = { original: '#121016', luxury: '#ffffff', poster: '#5bb8ff', seventies: '#3a2213' };
 function curStyle() { const t = document.documentElement.dataset.style; return STYLES.includes(t) ? t : 'original'; }
-// Poster is the default look; Original stays one tap away on Aa.
+// 70s warm is the default look; Aa still cycles the others.
 function applyStyle(t) {
   if (t === 'original') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = t;
   try { localStorage.setItem('idc.style', t); } catch { /* not saved */ }
@@ -103,11 +108,23 @@ function applyStyle(t) {
 function header() {
   const back = route !== 'seat' ? `<button type="button" class="iconbtn" data-act="back">← Back</button>` : '';
   const right = `<button type="button" class="iconbtn" data-act="style" aria-label="Change app style (now ${STYLE_NAMES[curStyle()]})">Aa</button>` + (me
-    ? `<button type="button" class="iconbtn" data-act="handoff" aria-label="Switch person (hand off the phone)">⇄ Switch</button>
-       <button type="button" class="iconbtn" data-act="go" data-arg="profile" aria-label="My profile">${nameOf(me)}</button>`
+    ? `<button type="button" class="iconbtn" data-act="handoff" aria-label="Switch person (hand off the phone), now ${nameOf(me)}">⇄ ${nameOf(me)}</button>`
     : '');
   return `<header class="top"><div class="left">${back}<div class="logo" aria-hidden="true">idc<span>.</span></div></div><div class="right">${right}</div></header>
   <div class="demo-banner" role="note">Demo mode · every restaurant, menu, price and hour shown is <b>fictional</b>.</div>`;
+}
+
+const TAB_ICONS = {
+  tonight: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10"/>',
+  myfood: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+  us: '<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>',
+  history: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+};
+function tabBar() {
+  if (!me) return '';
+  const cur = isTabRoute(route) ? route.split(':')[0] : 'tonight';
+  const tab = (id, label) => `<button type="button" class="tab${cur === id ? ' on' : ''}" data-act="tab" data-arg="${id}"${cur === id ? ' aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICONS[id]}</svg>${label}</button>`;
+  return `<nav class="tabbar" aria-label="Sections">${tab('tonight', 'Tonight')}${tab('myfood', 'My food')}${tab('us', 'Us')}${tab('history', 'History')}</nav>`;
 }
 
 function title(eyebrow, h, sub) {
@@ -475,11 +492,11 @@ screens.details = (rid) => {
   const sc = scoreOf(rid);
   const prof = state.profiles[me];
   const pend = state.group.pendingExclusions[rid];
-  const vb = { dish: 'Verified dish', category: 'Category only', unverified: 'Unverified — not used' };
+  const vb = { dish: 'Demo dish', category: 'Demo category', unverified: 'Unverified, not used' };
   return `${title(esc(r.cuisine), esc(r.name), `${r.atmosphere.join(' · ')} · fictional demo restaurant`)}
   ${venueFacts(r, sc)}${fitsPrivate(sc)}${mineHtml(rid, sc)}${drinksPrivate(sc)}
   <div class="panel"><h2>Menu (demo)</h2>${r.menu.map((m) => `<div class="pref-row"><span>${esc(m.name || foodName(m.foods[0]))}${m.price ? ` · $${m.price}` : ''}</span><span class="pill">${vb[m.verification]}</span></div>`).join('')}
-    <p class="hint">Source: ${esc(r.source)} · verified ${esc(r.verifiedOn)} · Menu link: none (not a real restaurant).</p></div>
+    <p class="hint">Source: ${esc(r.source)} · demo data dated ${esc(r.verifiedOn)} · not a real restaurant, so nothing here is verified.</p></div>
   <div class="panel small"><b>Drinks (demo):</b> ${r.bar.length ? r.bar.map(cap).join(' · ') : 'No alcohol served'}</div>
   <div class="notice warn">Allergies? Menu matches are not allergy guarantees. Always confirm with the restaurant.</div>
   <div class="panel stack"><h2>Your relationship with this place</h2>
@@ -528,11 +545,9 @@ screens.result = () => {
   ${btn('New dinner session', 'new-session', { cls: 'wide' })}`;
 };
 
-screens.profile = () => {
+screens.myfood = () => {
   const p = state.profiles[me];
-  const g = state.group;
-  const pending = Object.entries(g.pendingExclusions);
-  return `${title('Your food profile', `${nameOf(me)}’s profile`, 'Private to you. Your partner never sees it — only the restaurants you both match on.')}
+  return `${title('My food', nameOf(me) === 'You' ? 'Your food' : `${nameOf(me)}’s food`, 'Private to you. Your partner never sees it, only the restaurants you both match on.')}
   <div class="panel">
     <label class="field" for="pname">Display name</label><input id="pname" type="text" maxlength="24" data-change="pname" value="${esc(p.name)}">
     <label class="field" for="home">Home area</label><input id="home" type="text" data-change="home" value="${esc(p.home)}">
@@ -546,7 +561,15 @@ screens.profile = () => {
     <div class="wrap-row">${ALLERGENS.map((a) => `<label class="check" style="margin-right:12px"><input type="checkbox" data-change="allergy" data-arg="${a}" ${p.allergies.includes(a) ? 'checked' : ''}> ${a}</label>`).join('')}</div></div>
   <div class="panel"><h2>Food preferences</h2><p class="small muted">Love · Like · Neutral · Dislike · Never. “Never” means we never suggest it <i>for you</i> — a place that serves it can still win if it has something else you like.</p>
     ${GROUPS.map((grp) => `<details class="group"><summary>${esc(grp)}</summary>${FOODS.filter((f) => f.group === grp).map((f) => `<div class="pref-row"><span>${esc(f.name)}</span><select aria-label="${esc(f.name)} preference" data-change="pref" data-arg="${f.id}">${LEVELS.map((l) => `<option value="${l}" ${prefOf(p, f.id) === l ? 'selected' : ''}>${l[0].toUpperCase() + l.slice(1)}</option>`).join('')}</select></div>`).join('')}</details>`).join('')}
-  </div>
+  </div>`;
+};
+
+screens.us = () => {
+  const p = state.profiles[me];
+  const g = state.group;
+  const pending = Object.entries(g.pendingExclusions);
+  return `${title('Us', `${nameOf(me)} & ${nameOf(other(me))}`, 'Places you love, places you’re done with, and the ones you both agreed to skip.')}
+  <div class="panel"><h2>On this phone</h2><p class="small muted">Use ⇄ at the top to hand the phone to ${nameOf(other(me))}. Separate phones need accounts, which come later.</p></div>
   <div class="panel"><h2>Restaurants (demo list)</h2>
     <details class="group"><summary>Favorites & personal blocks</summary>${RESTAURANTS.map((r) => `<div class="pref-row"><span>${esc(r.name)}</span><span class="row"><label class="check small"><input type="checkbox" data-change="fav" data-arg="${r.id}" ${p.favoriteRestaurants.includes(r.id) ? 'checked' : ''}> Fav</label><label class="check small"><input type="checkbox" data-change="exclude" data-arg="${r.id}" ${p.excludedRestaurants.includes(r.id) ? 'checked' : ''}> Block</label></span></div>`).join('')}</details>
     <h3 style="margin-top:14px">Shared blocks (both of you agreed)</h3>
@@ -558,9 +581,25 @@ screens.profile = () => {
   <div class="panel"><h2>Danger zone</h2>${btn('Reset all demo data', 'reset', { cls: 'small danger' })}</div>`;
 };
 
+screens.history = () => {
+  const h = state.history || { decisions: [], visits: [] };
+  const fmt = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); } catch { return ''; } };
+  const rated = { 1: 'Never again', 2: 'Meh', 3: 'Fine', 4: 'Good', 5: 'Loved it' };
+  const rows = [...(h.decisions || [])].reverse().map((d) => {
+    const r = RESTAURANT_BY_ID[d.restaurantId];
+    if (!r) return '';
+    const v = (h.visits || []).filter((x) => x.restaurantId === d.restaurantId && x.by === me).slice(-1)[0];
+    const how = v ? (v.went ? (v.rating ? rated[v.rating] : 'Went') : 'Didn’t go') : 'No feedback yet';
+    return `<div class="pref-row"><span><b>${esc(r.name)}</b><br><span class="small muted">${esc(r.cuisine)} · ${fmt(d.at)}${d.replacement ? ' · replacement' : ''}</span></span><span class="pill">${how}</span></div>`;
+  }).join('');
+  return `${title('History', 'Where you’ve ended up', 'Every place the app picked for you two, newest first. Your feedback here shapes future picks.')}
+  <div class="panel">${rows || '<p class="muted">Nothing yet. Finish a dinner session and it shows up here.</p>'}</div>`;
+};
+
 // ───────────────────────── render
 function render() {
   if (!validRoute(route)) route = defaultRoute();
+  if (route.split(':')[0] === 'profile') route = 'myfood';
   const [name, arg] = route.split(':');
   let body = (screens[name] || screens.seat)(arg);
   if (ui.handoff) {
@@ -572,7 +611,7 @@ function render() {
     app.querySelector('h1')?.focus();
     return;
   }
-  app.innerHTML = `<div class="wrap">${header()}<main>${body}</main><div class="footer">idc. v2 prototype · fictional demo data · no real menus, hours, delivery or ordering</div></div>`;
+  app.innerHTML = `<div class="wrap${me ? ' has-tabs' : ''}">${header()}<main>${body}</main><div class="footer">idc. v2 prototype · fictional demo data · no real menus, hours, delivery or ordering</div></div>${tabBar()}`;
   app.querySelectorAll('img[data-fallback]').forEach((img) => {
     const fail = () => { img.closest('.card')?.classList.add('noimg'); if (!img.closest('.card')) img.style.visibility = 'hidden'; };
     if (img.complete && img.naturalWidth === 0 && img.src) fail();
@@ -629,6 +668,10 @@ function act(name, arg) {
     case 'style': { const t = STYLES[(STYLES.indexOf(curStyle()) + 1) % STYLES.length]; applyStyle(t); toast(`Style: ${STYLE_NAMES[t]}`); return render(); }
     case 'back': return go(backTarget() || defaultRoute());
     case 'go': return go(arg);
+    case 'tab': {
+      if (arg === 'tonight') { const t = ui.lastRoute && !isTabRoute(ui.lastRoute) && validRoute(ui.lastRoute) ? ui.lastRoute : defaultRoute(); return go(t); }
+      return go(arg);
+    }
     case 'seat': me = arg; setSeat(arg); return go(defaultRoute());
     case 'handoff': ui.handoff = true; return render();
     case 'handoff-cancel': ui.handoff = false; return render();

@@ -240,7 +240,7 @@ await check('Test 12: replacement needs both approvals and avoids rejected place
 });
 
 await check('Test 15 (local): profile changes and session persist after reload', async () => {
-  await A.getByRole('button', { name: 'My profile' }).click();
+  await A.getByRole('button', { name: 'My food', exact: true }).click();
   await A.locator('details.group').first().evaluate((d) => (d.open = true));
   await A.locator('select[aria-label="Burgers preference"]').selectOption('never');
   await A.reload();
@@ -249,11 +249,23 @@ await check('Test 15 (local): profile changes and session persist after reload',
   assert.equal(await A.locator('select[aria-label="Burgers preference"]').inputValue(), 'never');
 });
 
+await check('Bottom tabs: History lists tonight’s pick, Tonight returns to the result', async () => {
+  await A.getByRole('button', { name: 'History', exact: true }).click();
+  const s = await state(A);
+  const winner = s.session?.result?.winner;
+  assert.ok(winner, 'a result exists');
+  assert.match(await text(A), /Where you’ve ended up/);
+  assert.equal(await A.locator('.tab[aria-current="page"]').innerText(), 'History');
+  await A.getByRole('button', { name: 'Tonight', exact: true }).click();
+  assert.match(await text(A), /Tonight you’re going to|TONIGHT YOU’RE GOING TO/i);
+});
+
 await check('Shared block requires both partners', async () => {
+  await A.getByRole('button', { name: 'Us', exact: true }).click();
   await A.locator('#propose').selectOption({ label: names[0] });
   let s = await state(A);
   assert.ok(!s.group.sharedExclusions.length);
-  await B.getByRole('button', { name: 'My profile' }).click();
+  await B.getByRole('button', { name: 'Us', exact: true }).click();
   await B.getByRole('button', { name: 'Agree' }).click();
   s = await state(A);
   assert.equal(s.group.sharedExclusions.length, 1);

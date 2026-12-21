@@ -10,7 +10,7 @@ A two-person dinner decider. Each person swipes on foods (or taps **idc. You Kno
 
 ## Try the two-person flow
 
-- **One phone:** pick who you are, play your turn, then tap **⇄ Switch** to hand it over. The screen is hidden during the hand-off.
+- **One phone:** pick who you are, play your turn, then tap **⇄** (top right, shows whose turn it is) to hand it over. The screen is hidden during the hand-off.
 - **Two windows on one device:** open the site in two tabs or windows and pick a different person in each. They sync live.
 - **Two separate phones:** not supported yet. That needs accounts and a backend (Phase 2).
 
@@ -27,6 +27,8 @@ A two-person dinner decider. Each person swipes on foods (or taps **idc. You Kno
 | Deck mix 50% personal / 30% vibe / 20% discovery, with fewer repeats across sessions | ✅ Built |
 | Partner-aware cards (~30%), applied privately | ✅ Built |
 | Swipe gestures, tap buttons, keyboard; Undo; Back on every screen | ✅ Built |
+| Bottom tabs: Tonight · My food · Us · History (past picks with your feedback) | ✅ Built |
+| Looks: 70s warm (default), Poster, Luxury, Original. Tap **Aa** to switch; fonts self-hosted | ✅ Built |
 | Skip ("idc. You Know Me.") at the start and midway; hidden once every card is answered | ✅ Built |
 | Love/Like/Neutral/Dislike/Never; allergies stored separately; vegetarian | ✅ Built |
 | Personal and shared restaurant blocks (shared needs both partners) | ✅ Built |
