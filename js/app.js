@@ -87,13 +87,24 @@ function backTarget() {
   }[name];
 }
 
+// ───────────────────────── styles (look only; logic untouched)
+const STYLES = ['original', 'luxury', 'poster', 'seventies'];
+const STYLE_NAMES = { original: 'Original', luxury: 'Luxury', poster: 'Poster', seventies: '70s warm' };
+const STYLE_THEME_COLOR = { original: '#121016', luxury: '#ffffff', poster: '#ffd23f', seventies: '#3a2213' };
+function curStyle() { const t = document.documentElement.dataset.style; return STYLES.includes(t) ? t : 'original'; }
+function applyStyle(t) {
+  if (t === 'original') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = t;
+  try { localStorage.setItem('idc.style', t); } catch { /* not saved */ }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', STYLE_THEME_COLOR[t]);
+}
+
 // ───────────────────────── chrome
 function header() {
   const back = route !== 'seat' ? `<button type="button" class="iconbtn" data-act="back">← Back</button>` : '';
-  const right = me
+  const right = `<button type="button" class="iconbtn" data-act="style" aria-label="Change app style (now ${STYLE_NAMES[curStyle()]})">Aa</button>` + (me
     ? `<button type="button" class="iconbtn" data-act="handoff" aria-label="Switch person (hand off the phone)">⇄ Switch</button>
        <button type="button" class="iconbtn" data-act="go" data-arg="profile" aria-label="My profile">${nameOf(me)}</button>`
-    : '';
+    : '');
   return `<header class="top"><div class="left">${back}<div class="logo" aria-hidden="true">idc<span>.</span></div></div><div class="right">${right}</div></header>
   <div class="demo-banner" role="note">Demo mode · every restaurant, menu, price and hour shown is <b>fictional</b>.</div>`;
 }
@@ -614,6 +625,7 @@ document.addEventListener('keydown', (e) => {
 // ───────────────────────── actions
 function act(name, arg) {
   switch (name) {
+    case 'style': { const t = STYLES[(STYLES.indexOf(curStyle()) + 1) % STYLES.length]; applyStyle(t); toast(`Style: ${STYLE_NAMES[t]}`); return render(); }
     case 'back': return go(backTarget() || defaultRoute());
     case 'go': return go(arg);
     case 'seat': me = arg; setSeat(arg); return go(defaultRoute());
