@@ -410,5 +410,8 @@ body:has(.tabbar) .toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px))
 .chips.days .chip { flex: 0 0 auto; }
 
 /* "Add as fave" on the top swipe card: saves the food as Love in My food */
-.card .fave { position: absolute; top: 12px; right: 12px; z-index: 3; padding: 8px 12px; border-radius: 999px; border: 2px solid #000; background: #fff; color: #000; font-weight: 800; font-size: 13px; cursor: pointer; }
+.card .card-prefs { position: absolute; top: 12px; right: 12px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.card .never { padding: 6px 11px; border-radius: 999px; border: 2px solid #000; background: rgba(255, 255, 255, 0.92); color: #b3261e; font-weight: 800; font-size: 12px; cursor: pointer; }
+.iconbtn.never-row[aria-pressed='true'] { color: #b3261e; }
+.card .fave { padding: 8px 12px; border-radius: 999px; border: 2px solid #000; background: #fff; color: #000; font-weight: 800; font-size: 13px; cursor: pointer; }
 .card .fave.on { background: var(--accent); color: var(--accent-ink); }

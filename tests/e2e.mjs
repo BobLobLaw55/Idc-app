@@ -163,6 +163,21 @@ await check('Add as fave: saves the food as Love without answering the card', as
   assert.equal(s.profiles.A.prefs[id], undefined);
 });
 
+await check('Add to never: saves Never and counts tonight’s card as No', async () => {
+  let s = await state(A);
+  const pos = s.session.rounds.A.pos;
+  const id = s.session.rounds.A.deck[pos];
+  await A.locator('.card.top .never').click();
+  s = await state(A);
+  assert.equal(s.profiles.A.prefs[id], 'never');
+  assert.equal(s.session.rounds.A.answers[id], 'no');
+  assert.equal(s.session.rounds.A.pos, pos + 1);
+  await A.getByRole('button', { name: /Undo/ }).click();
+  await A.evaluate((f) => { const st = JSON.parse(localStorage.getItem('idc.v2.state')); delete st.profiles.A.prefs[f]; localStorage.setItem('idc.v2.state', JSON.stringify(st)); }, id);
+  await A.reload();
+  assert.equal((await state(A)).profiles.A.prefs[id], undefined);
+});
+
 await check('A No tonight leaves the saved Love alone', async () => {
   let s = await state(A);
   const id = s.session.rounds.A.deck[s.session.rounds.A.pos];

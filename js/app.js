@@ -5,7 +5,9 @@ import { VIBES, METHOD_LABEL, vibeNames } from './data/vibes.js';
 import { FOODS, FOOD_BY_ID, GROUPS, ALLERGENS, photoUrl, foodName } from './data/foods.js';
 import { RESTAURANTS, RESTAURANT_BY_ID, DEMO_REGION, USING_REAL_DATA } from './data/restaurants.js';
 import { scoreRestaurant, pickLabel, distanceMiles, DRINKS, personalMatches, appetizerOptions, drinkMatch, stretchIssues, hoursOn, mealHour, activeSpecials } from './engine/match.js';
-import { LEVELS, prefOf } from './engine/prefs.js';
+import { prefOf } from './engine/prefs.js';
+/** Only Fave and Never are offered. Old Like/Dislike values still show (and still work) until changed. */
+const prefOptions = (cur) => [['love', 'Fave'], ['neutral', '—'], ['never', 'Never'], ...(cur === 'like' ? [['like', 'Like']] : cur === 'dislike' ? [['dislike', 'Dislike']] : [])];
 import { freshnessOf } from './engine/fresh.js';
 
 const app = document.getElementById('app');
@@ -314,7 +316,7 @@ function cardHtml(id, top) {
     ${photoUrl(f) ? `<img src="${photoUrl(f)}" alt="Representative photo of ${esc(f.name)}" data-fallback ${top ? 'fetchpriority="high"' : 'loading="lazy"'}>` : ''}
     <div class="fallback" aria-hidden="true">${esc(f.group)}</div>
     ${myRound()?.buckets?.[id] === 'special' ? '<span class="pill badge deal-badge">Deal nearby tonight</span>' : lvl === 'love' && !top ? '<span class="pill badge">Saved favorite</span>' : ''}
-    ${top ? `<button type="button" class="fave ${lvl === 'love' ? 'on' : ''}" data-act="fave-food" data-arg="${id}" aria-pressed="${lvl === 'love'}">${lvl === 'love' ? '♥ Fave' : '♡ Add as fave'}</button>` : ''}
+    ${top ? `<div class="card-prefs"><button type="button" class="fave ${lvl === 'love' ? 'on' : ''}" data-act="fave-food" data-arg="${id}" aria-pressed="${lvl === 'love'}">${lvl === 'love' ? '♥ Fave' : '♡ Add to fave'}</button><button type="button" class="never" data-act="never-food" data-arg="${id}">⊘ Add to never</button></div>` : ''}
     <div class="stamp yes">YES</div><div class="stamp no">NO</div><div class="stamp really">CRAVING</div>
     <div class="shade"><div class="name">${esc(f.name)}</div><div class="meta">${esc(f.group)} · ${photoUrl(f) ? 'representative photo, not a specific restaurant’s dish' : 'photo coming soon'}</div></div>
   </div>`;
@@ -368,7 +370,7 @@ screens.review = () => {
   const cr = r.deck.filter((id) => r.answers[id] === 'really');
   return `${title('Your picks', 'Your cravings, reviewed.', locked ? 'Only you can see these. They’re locked in — unlock from the lobby to edit (until results are generated).' : 'Only you can see these. Change anything before you submit.')}
   <div class="panel small">${cr.length ? `<b>Your CRAVINGs:</b> ${cr.map((id) => esc(foodName(id))).join(' & ')}` : `No CRAVINGs yet. You get ${MAX_CRAVINGS}.`}</div>
-  <div class="panel">${seen.length ? seen.map((id) => `<div class="review-item">${photoUrl(FOOD_BY_ID[id], 120) ? `<img src="${photoUrl(FOOD_BY_ID[id], 120)}" alt="" data-fallback>` : '<span class="noimg-thumb" aria-hidden="true"></span>'}<span class="nm">${esc(foodName(id))}</span><button type="button" class="iconbtn fave-row" data-act="fave-food" data-arg="${id}" aria-pressed="${prefOf(state.profiles[me], id) === 'love'}" aria-label="${prefOf(state.profiles[me], id) === 'love' ? 'Remove' : 'Add'} ${esc(foodName(id))} ${prefOf(state.profiles[me], id) === 'love' ? 'from' : 'as'} fave">${prefOf(state.profiles[me], id) === 'love' ? '♥' : '♡'}</button>
+  <div class="panel">${seen.length ? seen.map((id) => `<div class="review-item">${photoUrl(FOOD_BY_ID[id], 120) ? `<img src="${photoUrl(FOOD_BY_ID[id], 120)}" alt="" data-fallback>` : '<span class="noimg-thumb" aria-hidden="true"></span>'}<span class="nm">${esc(foodName(id))}</span><button type="button" class="iconbtn never-row" data-act="never-food" data-arg="${id}" aria-pressed="${prefOf(state.profiles[me], id) === 'never'}" aria-label="${prefOf(state.profiles[me], id) === 'never' ? 'Remove' : 'Add'} ${esc(foodName(id))} ${prefOf(state.profiles[me], id) === 'never' ? 'from' : 'to'} never">⊘</button><button type="button" class="iconbtn fave-row" data-act="fave-food" data-arg="${id}" aria-pressed="${prefOf(state.profiles[me], id) === 'love'}" aria-label="${prefOf(state.profiles[me], id) === 'love' ? 'Remove' : 'Add'} ${esc(foodName(id))} ${prefOf(state.profiles[me], id) === 'love' ? 'from' : 'as'} fave">${prefOf(state.profiles[me], id) === 'love' ? '♥' : '♡'}</button>
     <select aria-label="Answer for ${esc(foodName(id))}" data-change="review" data-arg="${id}" ${locked ? 'disabled' : ''}>${Object.entries(r.answers[id] === 'maybe' ? { ...ANS_LABEL, maybe: 'Maybe' } : ANS_LABEL).map(([k, l]) => `<option value="${k}" ${r.answers[id] === k ? 'selected' : ''} ${k === 'really' && r.answers[id] !== 'really' && cravingsLeft(r, id) <= 0 ? 'disabled' : ''}>${l}${k === 'really' && r.answers[id] !== 'really' && cravingsLeft(r, id) <= 0 ? ` (${MAX_CRAVINGS} used)` : ''}</option>`).join('')}</select></div>`).join('')
     : `<p class="muted">${r.mode === 'skip' ? 'You skipped the swipes — we’re using your saved profile.' : 'Nothing answered yet.'}</p>`}</div>
   ${locked ? btn('Back to the lobby', 'go', { arg: 'lobby', cls: 'wide secondary' }) : btn('Back to swiping', 'go', { arg: 'swipe', cls: 'wide secondary' })}`;
@@ -662,8 +664,8 @@ screens.myfood = () => {
     <div class="wrap-row">${DRINKS.map((d) => `<label class="check" style="margin-right:14px"><input type="checkbox" data-change="drink" data-arg="${d}" ${(p.drinks || []).includes(d) ? 'checked' : ''}> ${cap(d)}</label>`).join('')}</div></div>
   <div class="panel"><h2>Allergies</h2><p class="small muted">Stored separately from dislikes. We keep matching dishes away from these categories, but <b>a menu match is never an allergy guarantee</b> — confirm with the restaurant.</p>
     <div class="wrap-row">${ALLERGENS.map((a) => `<label class="check" style="margin-right:12px"><input type="checkbox" data-change="allergy" data-arg="${a}" ${p.allergies.includes(a) ? 'checked' : ''}> ${a}</label>`).join('')}</div></div>
-  <div class="panel"><h2>Food preferences</h2><p class="small muted">Love · Like · Neutral · Dislike · Never. “Never” means we never suggest it <i>for you</i> — a place that serves it can still win if it has something else you like.</p>
-    ${GROUPS.map((grp) => `<details class="group"><summary>${esc(grp)}</summary>${FOODS.filter((f) => f.group === grp).map((f) => `<div class="pref-row"><span>${esc(f.name)}</span><select aria-label="${esc(f.name)} preference" data-change="pref" data-arg="${f.id}">${LEVELS.map((l) => `<option value="${l}" ${prefOf(p, f.id) === l ? 'selected' : ''}>${l[0].toUpperCase() + l.slice(1)}</option>`).join('')}</select></div>`).join('')}</details>`).join('')}
+  <div class="panel"><h2>Food preferences</h2><p class="small muted"><b>Fave</b> foods get more of your cards and are your picks when you skip. <b>Never</b> means we never pick it <i>for you</i>. A place that serves it can still win if it has something else you like. Anything else is up to tonight’s swipes.</p>
+    ${GROUPS.map((grp) => `<details class="group"><summary>${esc(grp)}</summary>${FOODS.filter((f) => f.group === grp).map((f) => `<div class="pref-row"><span>${esc(f.name)}</span><select aria-label="${esc(f.name)} preference" data-change="pref" data-arg="${f.id}">${prefOptions(prefOf(p, f.id)).map(([l, t]) => `<option value="${l}" ${prefOf(p, f.id) === l ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</details>`).join('')}
   </div>`;
 };
 
@@ -864,6 +866,18 @@ function act(name, arg) {
       const on = prefOf(state.profiles[me], arg) === 'love';
       state = S.setPref(me, arg, on ? 'neutral' : 'love');
       toast(on ? `${foodName(arg)} removed from your faves.` : `${foodName(arg)} saved as a fave.`);
+      return render();
+    }
+    case 'never-food': {
+      // Never: saved to your profile, and tonight's card counts as a No. Tap again (in Review picks) to undo.
+      const on = prefOf(state.profiles[me], arg) === 'never';
+      state = S.setPref(me, arg, on ? 'neutral' : 'never');
+      if (!on) {
+        const r = myRound();
+        if (route === 'swipe' && r?.deck[r.pos] === arg) state = S.answer(me, 'no');
+        else if (r?.answers?.[arg] && r.answers[arg] !== 'no') state = S.setAnswer(me, arg, 'no');
+      }
+      toast(on ? `${foodName(arg)} is off your never list.` : `${foodName(arg)} added to never. We won’t pick it for you.`);
       return render();
     }
     case 'answer':
