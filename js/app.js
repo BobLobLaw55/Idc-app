@@ -1,6 +1,6 @@
 import { load, subscribe, getSeat, setSeat, reset } from './store.js';
 import * as S from './session.js';
-import { ctxOf, membersOf } from './session.js';
+import { ctxOf, membersOf, cravingsLeft, MAX_CRAVINGS, localDay, mealDate } from './session.js';
 import { VIBES, METHOD_LABEL, vibeNames } from './data/vibes.js';
 import { FOODS, FOOD_BY_ID, GROUPS, ALLERGENS, photoUrl, foodName } from './data/foods.js';
 import { RESTAURANTS, RESTAURANT_BY_ID, DEMO_REGION, USING_REAL_DATA } from './data/restaurants.js';
@@ -35,7 +35,7 @@ const myRound = () => ses()?.rounds?.[me];
 const myVibes = () => (ses() ? ses().vibes[me] || [] : ui.vibeDraft);
 const myLube = () => (ses() ? !!ses().lube?.[me] : ui.lubeDraft);
 const money = (n) => (n ? `$${n}` : 'No limit');
-const hoursToday = (r) => hoursOn(r, mealHour(ses()?.settings?.time), new Date());
+const hoursToday = (r) => { const d = mealDate(ses()?.settings); return hoursOn(r, mealHour(ses()?.settings?.time, d), d); };
 const fmtHour = (h) => { const hh = Math.floor(h % 24), mm = Math.round((h % 1) * 60); const ap = hh >= 12 ? 'pm' : 'am'; return `${((hh + 11) % 12) + 1}${mm ? ':' + String(mm).padStart(2, '0') : ''}${ap}`; };
 
 export function toast(msg) {
@@ -143,9 +143,47 @@ function title(eyebrow, h, sub) {
   return `<div class="eyebrow">${eyebrow}</div><h1 tabindex="-1">${h}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}`;
 }
 
+// ── Day + time
+const isFuture = (st) => !!st.date && st.date > localDay();
+/** Today plus the next 6 days. */
+function nextDays() {
+  const out = [];
+  const d = new Date();
+  for (let i = 0; i < 7; i++) {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
+    out.push({ iso: localDay(x), label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${x.toLocaleDateString(undefined, { weekday: 'short' })} ${x.getDate()}` });
+  }
+  return out;
+}
+const fmtClock = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return fmtHour(h + m / 60); };
+const whenValue = (st) => (st.time.kind === 'at' ? st.time.at : st.time.kind);
+/** Half-hour slots. Today: ASAP, later tonight, then only times that haven't passed. */
+function timeOptions(st) {
+  const today = !isFuture(st);
+  const now = new Date();
+  const nowH = now.getHours() + now.getMinutes() / 60;
+  const opts = today ? [['asap', 'ASAP'], ['later', 'Later tonight']] : [];
+  for (let h = 7; h < 24; h += 0.5) {
+    if (today && h <= nowH) continue;
+    const v = `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
+    opts.push([v, fmtClock(v)]);
+  }
+  const cur = whenValue(st);
+  if (!opts.some(([v]) => v === cur) && st.time.kind === 'at') opts.push([cur, fmtClock(cur)]);
+  return opts;
+}
+function dayLabel(st) {
+  if (!isFuture(st)) return '';
+  const tmr = localDay(new Date(Date.now() + 864e5));
+  return st.date === tmr ? 'Tomorrow' : new Date(`${st.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function timeLabel(st) {
+  const t = st.time.kind === 'asap' ? 'ASAP' : st.time.kind === 'later' ? 'Later tonight' : fmtClock(st.time.at);
+  return isFuture(st) ? `${dayLabel(st)} at ${t}` : st.time.kind === 'at' ? `Today at ${t}` : t;
+}
+
 function settingsSummary(st) {
-  const time = st.time.kind === 'asap' ? 'ASAP' : st.time.kind === 'later' ? 'Later tonight' : `At ${esc(st.time.at)}`;
-  return `${money(st.budget)}${st.budget ? '/person' : ''} · ${time} · ${st.radius} mi of ${esc(st.location.name)}`;
+  return `${money(st.budget)}${st.budget ? '/person' : ''} · ${esc(timeLabel(st))} · ${st.radius} mi of ${esc(st.location.name)}`;
 }
 
 // ───────────────────────── screens
@@ -190,9 +228,10 @@ function setupControls(st, editable) {
   <label class="field">Budget per person</label>
   <div class="chips" role="group" aria-label="Budget">${budgetPreset.map((b) => chip(b ? `$${b}` : 'No set limit', 'set-budget', String(b ?? ''), st.budget === b)).join('')}${chip('Custom', 'set-budget', 'custom', custom)}</div>
   ${custom || ui.customBudget ? `<input type="number" min="5" max="300" inputmode="numeric" aria-label="Custom budget per person" data-change="budget" ${dis} value="${st.budget || ''}" style="margin-top:8px">` : ''}
-  <label class="field">When?</label>
-  <div class="chips" role="group" aria-label="Meal time">${[['asap', 'ASAP'], ['later', 'Later tonight'], ['at', 'Specific time']].map(([k, l]) => chip(l, 'set-time', k, st.time.kind === k)).join('')}</div>
-  ${st.time.kind === 'at' ? `<input type="time" aria-label="Meal time" data-change="time" ${dis} value="${esc(st.time.at)}" style="margin-top:8px">` : ''}
+  <label class="field">Which day?</label>
+  <div class="chips days" role="group" aria-label="Day">${nextDays().map((d) => chip(d.label, 'set-day', d.iso, (st.date && st.date > localDay() ? st.date : localDay()) === d.iso)).join('')}</div>
+  <label class="field" for="when">What time?</label>
+  <select id="when" data-change="when" ${dis}>${timeOptions(st).map(([v, l]) => `<option value="${v}" ${whenValue(st) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
   <label class="field" for="radius">Search radius</label>
   <select id="radius" data-change="radius" ${dis}>${[5, 10, 15, 25, 40].map((r) => `<option value="${r}" ${st.radius === r ? 'selected' : ''}>${r} miles</option>`).join('')}</select>
   <label class="field" for="loc">Searching around</label>
@@ -235,7 +274,7 @@ function requestPanel() {
   const cur = ses().settings;
   if (c.budget !== undefined && c.budget !== cur.budget) diff.push(`Budget → ${money(c.budget)}`);
   if (c.radius !== undefined && c.radius !== cur.radius) diff.push(`Radius → ${c.radius} mi`);
-  if (c.time && JSON.stringify(c.time) !== JSON.stringify(cur.time)) diff.push(`Time → ${c.time.kind === 'at' ? c.time.at : c.time.kind === 'asap' ? 'ASAP' : 'Later tonight'}`);
+  if ((c.time && JSON.stringify(c.time) !== JSON.stringify(cur.time)) || (c.date !== undefined && c.date !== cur.date)) diff.push(`When → ${esc(timeLabel({ ...cur, ...c }))}`);
   if (c.location && c.location.name !== cur.location.name) diff.push(`Area → ${esc(c.location.name)}`);
   if (rq.from === me) return `<div class="notice">Change request sent. Waiting for ${nameOf(ses().startedBy)} to approve.</div>`;
   return `<div class="notice warn" role="alert"><b>${nameOf(rq.from)} wants to change the plan${rq.note ? ` (${esc(rq.note)})` : ''}:</b><br>${diff.join(' · ') || 'No actual changes. Bold move.'}
@@ -271,11 +310,11 @@ screens.lobby = () => {
 function cardHtml(id, top) {
   const f = FOOD_BY_ID[id];
   const lvl = prefOf(state.profiles[me], id);
-  return `<div class="card ${top ? 'top' : 'under'}" ${top ? 'tabindex="0" aria-label="' + esc(f.name) + '. Swipe right for yes, left for nah, up for really want this."' : 'aria-hidden="true"'}>
+  return `<div class="card ${top ? 'top' : 'under'}" ${top ? 'tabindex="0" aria-label="' + esc(f.name) + '. Swipe right for yes, left for no, up for craving."' : 'aria-hidden="true"'}>
     ${photoUrl(f) ? `<img src="${photoUrl(f)}" alt="Representative photo of ${esc(f.name)}" data-fallback ${top ? 'fetchpriority="high"' : 'loading="lazy"'}>` : ''}
     <div class="fallback" aria-hidden="true">${esc(f.group)}</div>
     ${myRound()?.buckets?.[id] === 'special' ? '<span class="pill badge deal-badge">Deal nearby tonight</span>' : lvl === 'love' ? '<span class="pill badge">Saved favorite</span>' : ''}
-    <div class="stamp yes">YES</div><div class="stamp no">NAH</div><div class="stamp really">REALLY WANT</div>
+    <div class="stamp yes">YES</div><div class="stamp no">NO</div><div class="stamp really">CRAVING</div>
     <div class="shade"><div class="name">${esc(f.name)}</div><div class="meta">${esc(f.group)} · ${photoUrl(f) ? 'representative photo, not a specific restaurant’s dish' : 'photo coming soon'}</div></div>
   </div>`;
 }
@@ -294,7 +333,7 @@ screens.swipe = () => {
     const mine = ses().startedBy === me;
     return `${title('Tonight’s cravings', 'Nothing to swipe. Yet.', 'No restaurant fits tonight’s rules — at this hour most of them are closed, or the budget/radius is tight.')}
     <div class="panel stack">${mine
-      ? `${btn('Plan for later tonight', 'empty-fix', { arg: JSON.stringify({ time: { kind: 'later', at: '19:00' } }), cls: 'wide' })}${btn('Plan for 7:00pm', 'empty-fix', { arg: JSON.stringify({ time: { kind: 'at', at: '19:00' } }), cls: 'wide secondary' })}${btn('Edit the ground rules', 'go', { arg: 'setup', cls: 'wide ghost' })}`
+      ? `${btn('Plan for later tonight', 'empty-fix', { arg: JSON.stringify({ date: null, time: { kind: 'later', at: '19:00' } }), cls: 'wide' })}${btn('Plan for 7:00pm', 'empty-fix', { arg: JSON.stringify({ time: { kind: 'at', at: '19:00' } }), cls: 'wide secondary' })}${btn('Edit the ground rules', 'go', { arg: 'setup', cls: 'wide ghost' })}`
       : `<p class="muted">${nameOf(ses().startedBy)} set the rules. Ask them to change the time or budget.</p>${btn('Request a change', 'go', { arg: 'setup', cls: 'wide secondary' })}`}</div>`;
   }
   if (done) {
@@ -305,28 +344,31 @@ screens.swipe = () => {
   const id = r.deck[r.pos];
   const nextId = r.deck.slice(r.pos + 1).find((x) => !r.answers[x]);
   const bonus = r.buckets?.[id] === 'bonus';
+  const left = cravingsLeft(r, id);
   return `${head}
   ${bonus ? `<div class="notice bonus" role="status">Tough crowd. Here are a few of your favorites you haven’t turned down — what are you feeling most?</div>` : ''}
   <div class="deck" id="deck">${nextId ? cardHtml(nextId, false) : ''}${cardHtml(id, true)}</div>
   <div class="answers" role="group" aria-label="Answer">
-    <button type="button" class="btn ans-no" data-act="answer" data-arg="no">Nah</button>
-    <button type="button" class="btn ans-maybe" data-act="answer" data-arg="maybe">Maybe</button>
-    <button type="button" class="btn ans-yes" data-act="answer" data-arg="yes">Hell Yes</button>
-    <button type="button" class="btn ans-really" data-act="answer" data-arg="really">Really Want This</button>
+    <button type="button" class="btn ans-no" data-act="answer" data-arg="no">No</button>
+    <button type="button" class="btn ans-yes" data-act="answer" data-arg="yes">Yes</button>
+    <button type="button" class="btn ans-really" data-act="answer" data-arg="really" ${left ? '' : 'disabled'} aria-label="Craving, ${left} of ${MAX_CRAVINGS} left">CRAVING<span class="left">${left ? `${left} left` : 'used up'}</span></button>
   </div>
+  <p class="small muted" style="text-align:center">Save CRAVING for the ${MAX_CRAVINGS} things you want most. Those come first when we pick the place.</p>
   ${tools}
   <div class="skip">${btn('idc. You Know Me.', 'skip', { cls: 'secondary' })}<p>Skip the rest — we’ll keep the ${answered} you answered and fill in from your profile.</p></div>
-  <p class="small muted" style="text-align:center">Keys: ← nah · ↓ maybe · → yes · ↑ really · Z undo</p>`;
+  <p class="small muted" style="text-align:center">Keys: ← no · → yes · ↑ craving · Z undo</p>`;
 };
 
-const ANS_LABEL = { no: 'Nah', maybe: 'Maybe', yes: 'Hell Yes', really: 'Really Want This' };
+const ANS_LABEL = { no: 'No', yes: 'Yes', really: 'CRAVING' };
 screens.review = () => {
   const r = myRound();
   const locked = r.status === 'ready';
   const seen = r.deck.filter((id) => r.answers[id]);
+  const cr = r.deck.filter((id) => r.answers[id] === 'really');
   return `${title('Your picks', 'Your cravings, reviewed.', locked ? 'Only you can see these. They’re locked in — unlock from the lobby to edit (until results are generated).' : 'Only you can see these. Change anything before you submit.')}
+  <div class="panel small">${cr.length ? `<b>Your CRAVINGs:</b> ${cr.map((id) => esc(foodName(id))).join(' & ')}` : `No CRAVINGs yet. You get ${MAX_CRAVINGS}.`}</div>
   <div class="panel">${seen.length ? seen.map((id) => `<div class="review-item">${photoUrl(FOOD_BY_ID[id], 120) ? `<img src="${photoUrl(FOOD_BY_ID[id], 120)}" alt="" data-fallback>` : '<span class="noimg-thumb" aria-hidden="true"></span>'}<span class="nm">${esc(foodName(id))}</span>
-    <select aria-label="Answer for ${esc(foodName(id))}" data-change="review" data-arg="${id}" ${locked ? 'disabled' : ''}>${Object.entries(ANS_LABEL).map(([k, l]) => `<option value="${k}" ${r.answers[id] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')
+    <select aria-label="Answer for ${esc(foodName(id))}" data-change="review" data-arg="${id}" ${locked ? 'disabled' : ''}>${Object.entries(r.answers[id] === 'maybe' ? { ...ANS_LABEL, maybe: 'Maybe' } : ANS_LABEL).map(([k, l]) => `<option value="${k}" ${r.answers[id] === k ? 'selected' : ''} ${k === 'really' && r.answers[id] !== 'really' && cravingsLeft(r, id) <= 0 ? 'disabled' : ''}>${l}${k === 'really' && r.answers[id] !== 'really' && cravingsLeft(r, id) <= 0 ? ` (${MAX_CRAVINGS} used)` : ''}</option>`).join('')}</select></div>`).join('')
     : `<p class="muted">${r.mode === 'skip' ? 'You skipped the swipes — we’re using your saved profile.' : 'Nothing answered yet.'}</p>`}</div>
   ${locked ? btn('Back to the lobby', 'go', { arg: 'lobby', cls: 'wide secondary' }) : btn('Back to swiping', 'go', { arg: 'swipe', cls: 'wide secondary' })}`;
 };
@@ -419,7 +461,7 @@ function broadenPanel() {
   const opts = [];
   if (st.budget) opts.push([`Budget → ${money(st.budget + 15)}`, JSON.stringify({ budget: st.budget + 15 })], ['No budget limit', JSON.stringify({ budget: null })]);
   if (st.radius < 40) opts.push([`Radius → ${Math.min(40, st.radius + 10)} mi`, JSON.stringify({ radius: Math.min(40, st.radius + 10) })]);
-  if (st.time.kind !== 'later') opts.push(['Eat later tonight', JSON.stringify({ time: { kind: 'later', at: st.time.at } })]);
+  if (!isFuture(st) && st.time.kind !== 'later') opts.push(['Eat later tonight', JSON.stringify({ time: { kind: 'later', at: st.time.at } })]);
   const mine = ses().startedBy === me;
   return `<div class="panel"><h2>Broaden the search</h2><p class="small muted">${mine ? 'Pick one and we’ll rerun the match.' : `${nameOf(ses().startedBy)} has to approve changes.`}</p>
     <div class="wrap-row">${opts.map(([l, v]) => btn(l, 'broaden', { arg: v, cls: 'small secondary' })).join('')}</div>
@@ -703,7 +745,7 @@ function bindSwipe() {
     dragging = false;
     card.classList.remove('dragging');
     let v = null;
-    if (dy < -110 && Math.abs(dx) < 90) v = 'really';
+    if (dy < -110 && Math.abs(dx) < 90 && cravingsLeft(myRound(), myRound().deck[myRound().pos]) > 0) v = 'really';
     else if (dx > 110) v = 'yes';
     else if (dx < -110) v = 'no';
     if (v) {
@@ -722,7 +764,7 @@ function bindSwipe() {
 
 document.addEventListener('keydown', (e) => {
   if (route !== 'swipe' || ui.handoff || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-  const map = { ArrowLeft: 'no', ArrowRight: 'yes', ArrowDown: 'maybe', ArrowUp: 'really' };
+  const map = { ArrowLeft: 'no', ArrowRight: 'yes', ArrowUp: 'really' };
   if (map[e.key] && myRound()?.pos < myRound()?.deck.length) { e.preventDefault(); act('answer', map[e.key]); }
   else if ((e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') && myRound()?.undo.length) { e.preventDefault(); act('undo'); }
 });
@@ -798,6 +840,15 @@ function act(name, arg) {
       ui.customBudget = false;
       return patchSettings({ budget: arg ? Number(arg) : null });
     case 'set-time': return patchSettings({ time: { ...(draftSettings().time), kind: arg } });
+    case 'set-day': {
+      const st = draftSettings();
+      const future = arg > localDay();
+      // A future day can't be "ASAP": default to 7pm. Back to today keeps a time only if it hasn't passed.
+      let time = st.time;
+      if (future && time.kind !== 'at') time = { kind: 'at', at: '19:00' };
+      if (!future && time.kind === 'at' && !timeOptions({ ...st, date: null, time: { kind: 'asap' } }).some(([v]) => v === time.at)) time = { kind: 'asap', at: time.at };
+      return patchSettings({ date: future ? arg : null, time });
+    }
     case 'send-request': state = S.requestSettings(me, ui.reqDraft); ui.reqDraft = null; toast('Request sent. Diplomacy!'); return go('lobby');
     case 'req-answer': state = S.answerSettingsRequest(me, arg === 'yes'); return render();
     case 'start': if (!myVibes().length) return go('vibes'); state = S.beginSwiping(me); return go('swipe');
@@ -807,7 +858,9 @@ function act(name, arg) {
       state = S.submit(me, true);
       toast('idc. You know me. Using your saved favorites.');
       return go('lobby');
-    case 'answer': state = S.answer(me, arg); return render();
+    case 'answer':
+      if (arg === 'really' && cravingsLeft(myRound(), myRound()?.deck[myRound()?.pos]) <= 0) { toast(`You’ve used both CRAVINGs. Undo or change one in Review picks.`); return render(); }
+      state = S.answer(me, arg); return render();
     case 'undo': state = S.undo(me); return render();
     case 'submit': state = S.submit(me, false); return go('lobby');
     case 'unlock': state = S.unlock(me); return render();
@@ -861,6 +914,7 @@ app.addEventListener('change', (e) => {
     case 'addr': return patchSettings({ deliveryAddress: v ? { name: v, lat: draftSettings().location.lat, lng: draftSettings().location.lng } : null });
     case 'budget': return patchSettings({ budget: Number(v) || null });
     case 'time': return patchSettings({ time: { kind: 'at', at: v } });
+    case 'when': return patchSettings({ time: ['asap', 'later'].includes(v) ? { kind: v, at: draftSettings().time.at } : { kind: 'at', at: v } });
     case 'radius': return patchSettings({ radius: Number(v) });
     case 'loc': return patchSettings({ location: { ...(draftSettings().location.gps ? DEMO_REGION : draftSettings().location), name: v || 'Alachua, FL', gps: false } });
     case 'review': state = S.setAnswer(me, arg, v); return render();

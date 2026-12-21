@@ -184,6 +184,14 @@ function historyBonus(ctx, rid) {
   return bonus;
 }
 
+/** CRAVINGs take priority: a place earns this for each person whose dish here is one of their cravings. */
+function cravingBonus(ctx, picks) {
+  const people = peopleOf(ctx);
+  const hit = picks.filter((p) => isCraving(ctx, p.person, p.item)).length;
+  return hit ? (hit / people.length) * CONFIG.cravingBonus : 0;
+}
+export const isCraving = (ctx, person, item) => item.foods.some((f) => ctx.rounds?.[person]?.answers?.[f] === 'really');
+
 function vibeBonus(ctx, r, picks, plan) {
   const all = Object.values(plan.fits || {}).flat();
   let b = 0;
@@ -246,7 +254,7 @@ export function pairDishes(r, ctx, values, threshold) {
     }
   }
   const both = (f) => people.every((p) => values[p](f) >= BOTH_WANT);
-  const picks = chosen.map((p, i) => ({ ...p, person: people[i], bothWanted: p.item.foods.some(both) }));
+  const picks = chosen.map((p, i) => ({ ...p, person: people[i], bothWanted: p.item.foods.some(both), craving: isCraving(ctx, people[i], p.item) }));
   const used = new Set(picks.map((p) => p.item.id));
   // Appetizers to split come from your SAVED profiles (both Love/Like), not tonight's swipes.
   // The only thing tonight can do is veto it: an explicit "Nah" tonight still wins.
@@ -338,7 +346,7 @@ export function scoreRestaurant(r, ctx, opts = {}) {
   };
   const base = Object.entries(W).reduce((t, [k, w]) => t + w * parts[k], 0);
   const specials = activeSpecials(r, ctx);
-  const score = base + vibeBonus(ctx, r, picks, plan) + historyBonus(ctx, r.id) + drinkBonus(ctx, r, plan) + specialBonus(ctx, r, values);
+  const score = base + cravingBonus(ctx, picks) + vibeBonus(ctx, r, picks, plan) + historyBonus(ctx, r.id) + drinkBonus(ctx, r, plan) + specialBonus(ctx, r, values);
   return { r, id: r.id, score, parts, picks, share, miles, plan, specials, fromFavorites: !!given && !opts.values, drinks: drinksOn(s, plan) ? drinkMatch(r, ctx) : null };
 }
 

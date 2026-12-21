@@ -68,6 +68,32 @@ await check('Use my location sets the search center from the phone', async () =>
   assert.match(await text(A), /Using your phone’s location/);
 });
 await shot(A, '03-setup');
+await check('When: today by default, a week of days to pick from, times in a dropdown', async () => {
+  const days = A.locator('.chips.days .chip');
+  assert.equal(await days.count(), 7);
+  assert.equal(await days.first().getAttribute('aria-pressed'), 'true');
+  assert.equal(await days.first().innerText(), 'Today');
+  const when = A.locator('#when');
+  assert.equal(await when.inputValue(), 'asap');
+  const todayTimes = await when.locator('option').allInnerTexts();
+  assert.ok(!todayTimes.includes('6pm'), 'times already past today are hidden');
+  assert.ok(todayTimes.includes('7pm'));
+  await A.getByRole('button', { name: 'Tomorrow', exact: true }).click();
+  assert.equal(await when.inputValue(), '19:00', 'a future day starts at 7pm, not ASAP');
+  assert.ok(!(await when.locator('option').allInnerTexts()).includes('ASAP'));
+  await when.selectOption('18:30');
+  let st = (await state(A)).session.settings;
+  assert.equal(st.date, '2026-11-05');
+  assert.deepEqual(st.time, { kind: 'at', at: '18:30' });
+  // the input fits inside its panel (it used to overflow)
+  const [w, p] = await Promise.all([when.boundingBox(), A.locator('main .panel').first().boundingBox()]);
+  assert.ok(w.x + w.width <= p.x + p.width + 1);
+  await A.getByRole('button', { name: 'Today', exact: true }).click();
+  st = (await state(A)).session.settings;
+  assert.equal(st.date, null);
+  assert.equal(st.time.kind, 'asap', '6:30pm already passed today, so it goes back to ASAP');
+});
+
 await A.getByRole('button', { name: /Lock in the plan/ }).click();
 
 // Partner opens a second tab and privately picks their own styles.
@@ -89,7 +115,7 @@ await shot(A, '04-swipe');
 
 await check('Test 7: Undo restores the exact card', async () => {
   const first = await A.locator('.card.top .name').innerText();
-  await A.getByRole('button', { name: 'Nah' }).click();
+  await A.getByRole('button', { name: 'No', exact: true }).click();
   const second = await A.locator('.card.top .name').innerText();
   assert.notEqual(first, second);
   await A.getByRole('button', { name: /Undo/ }).click();
@@ -99,13 +125,13 @@ await check('Test 7: Undo restores the exact card', async () => {
 });
 
 await check('Partner sees progress, not picks', async () => {
-  await A.getByRole('button', { name: 'Hell Yes' }).click();
+  await A.getByRole('button', { name: 'Yes', exact: true }).click();
   await B.waitForTimeout(150);
   assert.match(await text(B), /You is choosing/);
   const s = await state(A);
   const aYes = Object.keys(s.session.rounds.A.answers);
   const bText = await text(B);
-  assert.ok(!/Hell Yes|Really Want This/.test(bText));
+  assert.ok(!/CRAVING/.test(bText));
   assert.ok(aYes.length === 1);
 });
 
@@ -122,8 +148,25 @@ await check('Swipe gesture (drag right) answers Yes', async () => {
   assert.equal(s.session.rounds.A.answers[s.session.rounds.A.deck[before]], 'yes');
 });
 
+await check('CRAVING: two per person, third is blocked; card text is white with an outline', async () => {
+  const color = await A.locator('.card.top .name').evaluate((el) => getComputedStyle(el).color);
+  assert.equal(color, 'rgb(255, 255, 255)');
+  const crave = A.locator('[data-act="answer"][data-arg="really"]');
+  assert.match(await crave.innerText(), /2 left/);
+  await crave.click();
+  await crave.click();
+  assert.ok(await crave.isDisabled(), 'third CRAVING is blocked');
+  assert.match(await crave.innerText(), /used up/);
+  await A.keyboard.press('ArrowUp'); // keys can't sneak a third one in either
+  const s = await state(A);
+  assert.equal(Object.values(s.session.rounds.A.answers).filter((v) => v === 'really').length, 2);
+  await A.getByRole('button', { name: /Undo/ }).click();
+  await A.getByRole('button', { name: /Undo/ }).click();
+  assert.match(await crave.innerText(), /2 left/);
+});
+
 await check('Test 6: after every card, no skip offer + completion copy', async () => {
-  const pattern = ['yes', 'no', 'maybe', 'yes', 'no'];
+  const pattern = ['yes', 'no', 'yes', 'yes', 'no'];
   let i = 0;
   while (await A.locator('.card.top').count()) {
     const v = pattern[i++ % pattern.length];
@@ -159,7 +202,7 @@ await check('Partner-aware: B’s deck adapted after A finished', async () => {
 });
 
 await check('Test 5: skip midway preserves answers', async () => {
-  await B.getByRole('button', { name: 'Maybe' }).click();
+  await B.getByRole('button', { name: 'No', exact: true }).click();
   await B.getByRole('button', { name: 'idc. You Know Me.' }).click();
   const s = await state(B);
   assert.equal(s.session.rounds.B.status, 'ready');

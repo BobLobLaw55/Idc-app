@@ -59,7 +59,7 @@ await check('Nah to every card → up to 5 more cards from my favorites', async 
 });
 
 await A.locator('[data-act="answer"][data-arg="yes"]').click();
-while (await A.locator('.card.top').count()) await A.locator('[data-act="answer"][data-arg="maybe"]').click();
+while (await A.locator('.card.top').count()) await A.locator('[data-act="answer"][data-arg="yes"]').click();
 await A.getByRole('button', { name: /Submit my cravings/ }).click();
 
 // Partner: only up for delivery (impossible with Dress to Impress), skips. Back to ASAP at 7am.

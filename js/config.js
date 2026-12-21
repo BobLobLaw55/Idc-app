@@ -6,7 +6,10 @@ export const CONFIG = {
   recentSessions: 3, // impression memory used to reduce repeats
   rankWeights: { food: 0.6, distance: 0.15, budget: 0.1, hours: 0.1, verification: 0.05 },
   // Tonight's answers
-  answerValue: { really: 100, yes: 85, maybe: 55, no: -Infinity },
+  // "really" = CRAVING (max cravingLimit per person per session). "maybe" only exists in old saves.
+  answerValue: { really: 100, yes: 80, maybe: 55, no: -Infinity },
+  cravingLimit: 2,
+  cravingBonus: 0.15, // share of the group whose craving a place serves × this. Cravings come first.
   // Saved profile when the person skipped (or left cards unanswered)
   profileValue: { love: 80, like: 60, neutral: 25, dislike: 4, never: -Infinity },
   // Saved profile for foods a person didn't answer after swiping. Kept BELOW qualifyThreshold on

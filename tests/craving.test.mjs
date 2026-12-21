@@ -1,0 +1,48 @@
+// CRAVING: two per person per session, and they come first when picking places.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RESTAURANTS, DEMO_REGION } from '../js/data/restaurants.js';
+import { rankRestaurants } from '../js/engine/match.js';
+import { cravingsLeft, mealDate, localDay } from '../js/session.js';
+
+const prof = () => ({ prefs: {}, allergies: [], diet: 'none', drinks: [], excludedRestaurants: [], favoriteRestaurants: [] });
+const ctx = (A, B) => ({
+  restaurants: RESTAURANTS, people: ['A', 'B'], now: new Date('2026-11-04T18:30:00'),
+  profiles: { A: prof(), B: prof() },
+  rounds: { A: { mode: 'swipe', answers: A }, B: { mode: 'swipe', answers: B } },
+  vibes: { A: ['casual'], B: ['casual'] },
+  settings: { budget: null, time: { kind: 'asap' }, radius: 25, location: DEMO_REGION },
+  group: { sharedExclusions: [] }, history: {}, sessionRejected: [],
+});
+
+test('Two CRAVINGs max; changing one of them doesn’t count against itself', () => {
+  assert.equal(cravingsLeft({ answers: {} }), 2);
+  assert.equal(cravingsLeft({ answers: { a: 'really', b: 'yes' } }), 1);
+  assert.equal(cravingsLeft({ answers: { a: 'really', b: 'really' } }), 0);
+  assert.equal(cravingsLeft({ answers: { a: 'really', b: 'really' } }, 'a'), 1);
+});
+
+test('A place serving both cravings beats places that only serve plain yeses', () => {
+  // Both say yes to burgers; A craves wings, B craves steak. r01/r06/r15 have burgers + wings + steak.
+  const c = ctx({ burger: 'yes', wings: 'really' }, { burger: 'yes', steak: 'really' });
+  const top = rankRestaurants(c)[0];
+  const foods = top.picks.map((p) => p.item.foods);
+  assert.ok(foods[0].includes('wings') && foods[1].includes('steak'), `${top.r.name}: ${JSON.stringify(foods)}`);
+  assert.ok(top.picks.every((p) => p.craving));
+});
+
+test('A craving wins over a yes for the same person’s dish', () => {
+  const c = ctx({ burger: 'yes', steak: 'really' }, { burger: 'yes' });
+  for (const x of rankRestaurants(c).slice(0, 3)) {
+    if (x.r.menu.some((m) => m.foods.includes('steak'))) assert.ok(x.picks[0].item.foods.includes('steak'), x.r.name);
+  }
+});
+
+test('Meal day: today by default; a future day is judged on that day', () => {
+  const now = new Date('2026-11-04T18:30:00');
+  assert.equal(mealDate({}, now), now);
+  assert.equal(mealDate({ date: '2026-11-01' }, now), now, 'a stale past day counts as today');
+  const d = mealDate({ date: '2026-11-07' }, now);
+  assert.equal(localDay(d), '2026-11-07');
+  assert.equal(d.getDay(), 6); // Saturday hours apply
+});

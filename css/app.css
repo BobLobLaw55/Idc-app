@@ -391,3 +391,20 @@ body:has(.tabbar) .toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px))
 [data-style='poster'] .winner .hint { color: #e6ebff; }
 /* Groups: name columns wrap two-up */
 .pair.many > div { min-width: 0; }
+
+/* Swipe card name: white with a dark outline so it reads on any photo, in every look */
+.card .shade .name { color: #fff; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 -2px 0 #000, 0 2px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 3px 12px rgba(0, 0, 0, 0.6); }
+.card .shade .meta { color: #f2f2f2; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.card .shade { background: linear-gradient(transparent, rgba(0, 0, 0, 0.78)); }
+
+/* No · Yes · CRAVING */
+.answers { grid-template-columns: 1fr 1fr 1.25fr; }
+.answers .btn { font-size: 17px; }
+.answers .ans-really { font-weight: 900; letter-spacing: 0.5px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.answers .ans-really .left { font-size: 11px; font-weight: 700; letter-spacing: 0; opacity: 0.85; margin-top: 2px; }
+.answers .ans-really:disabled { opacity: 0.45; }
+
+/* Day picker: one swipeable row instead of a wall of chips */
+.chips.days { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chips.days::-webkit-scrollbar { display: none; }
+.chips.days .chip { flex: 0 0 auto; }

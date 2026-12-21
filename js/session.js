@@ -6,6 +6,7 @@ import { finalThree, PEOPLE, MAX_PEOPLE } from './engine/match.js';
 import { resolveVotes, findReplacement } from './engine/decide.js';
 import { hashSeed } from './engine/rng.js';
 import { applyFreshness } from './engine/fresh.js';
+import { CONFIG } from './config.js';
 
 // Menus older than 12 months count as weaker evidence (see engine/fresh.js). Recomputed daily.
 let freshCache = { day: null, list: RESTAURANTS };
@@ -16,6 +17,19 @@ function currentRestaurants(now = new Date()) {
 }
 
 export const other = (p) => (p === 'A' ? 'B' : 'A');
+export const MAX_CRAVINGS = CONFIG.cravingLimit;
+/** How many CRAVINGs this round has left (the card being changed doesn't count against itself). */
+export const cravingsLeft = (round, exceptId = null) =>
+  MAX_CRAVINGS - Object.entries(round?.answers || {}).filter(([id, a]) => a === 'really' && id !== exceptId).length;
+
+/** Local calendar day, YYYY-MM-DD. */
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** The day the meal is on. A future day is judged at noon of that day (hours come from settings.time). */
+export function mealDate(st, now = new Date()) {
+  const d = st?.date;
+  if (!d || d <= localDay(now)) return now; // today, or a stale date from an old session
+  return new Date(`${d}T12:00:00`);
+}
 /** Everyone in the group. A session keeps the group it started with. */
 export const membersOf = (s) => s.session?.members || s.members || PEOPLE;
 export const othersOf = (s, me) => membersOf(s).filter((p) => p !== me);
@@ -38,7 +52,7 @@ export function ctxOf(s, extra = {}) {
     group: s.group,
     history: s.history,
     sessionRejected: s.session?.rejected || [],
-    now: new Date(),
+    now: mealDate(s.session?.settings),
     ...extra,
   };
 }
@@ -111,7 +125,7 @@ export function setLube(me, on) {
     const ses = s.session;
     if (!ses || ses.result) return;
     ses.lube[me] = !!on;
-    if (ses.candidates) { ses.candidates = null; ses.votes = { A: null, B: null }; }
+    if (ses.candidates) { ses.candidates = null; ses.votes = blankFor(membersOf(s), null); }
   });
 }
 
@@ -121,7 +135,7 @@ export function setVibes(me, vibes) {
     const ses = s.session;
     if (!ses || ses.result || !vibes.length) return;
     ses.vibes[me] = [...vibes];
-    if (ses.candidates) { ses.candidates = null; ses.votes = { A: null, B: null }; }
+    if (ses.candidates) { ses.candidates = null; ses.votes = blankFor(membersOf(s), null); }
     resettle(s, [me]);
   });
 }
@@ -137,7 +151,7 @@ export function answerSettingsRequest(me, approve) {
     if (approve) {
       const wasGenerated = !!s.session.candidates;
       applySettings(s, req.changes);
-      if (wasGenerated) { s.session.votes = { A: null, B: null }; s.session.result = null; }
+      if (wasGenerated) { s.session.votes = blankFor(membersOf(s), null); s.session.result = null; }
     }
     s.session.settingsRequest = null;
   });
@@ -200,6 +214,7 @@ export function answer(me, value) {
     const r = s.session.rounds[me];
     if (r.status === 'ready' || r.pos >= r.deck.length) return;
     const id = r.deck[r.pos];
+    if (value === 'really' && cravingsLeft(r, id) <= 0) return; // two CRAVINGs per person per session
     r.undo.push({ id, prev: r.answers[id] ?? null, pos: r.pos });
     r.answers[id] = value;
     r.pos = nextUnanswered(r, r.pos + 1);
@@ -221,6 +236,7 @@ export function setAnswer(me, id, value) {
     if (!s.session) return;
     const r = s.session.rounds[me];
     if (r.status === 'ready') return;
+    if (value === 'really' && cravingsLeft(r, id) <= 0) return;
     r.undo.push({ id, prev: r.answers[id] ?? null, pos: r.pos });
     r.answers[id] = value;
   });
