@@ -90,7 +90,7 @@ function backTarget() {
 // ───────────────────────── styles (look only; logic untouched)
 const STYLES = ['original', 'luxury', 'poster', 'seventies'];
 const STYLE_NAMES = { original: 'Original', luxury: 'Luxury', poster: 'Poster', seventies: '70s warm' };
-const STYLE_THEME_COLOR = { original: '#121016', luxury: '#ffffff', poster: '#c4ec4a', seventies: '#3a2213' };
+const STYLE_THEME_COLOR = { original: '#121016', luxury: '#ffffff', poster: '#5bb8ff', seventies: '#3a2213' };
 function curStyle() { const t = document.documentElement.dataset.style; return STYLES.includes(t) ? t : 'original'; }
 // Poster is the default look; Original stays one tap away on Aa.
 function applyStyle(t) {
