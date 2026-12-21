@@ -313,7 +313,8 @@ function cardHtml(id, top) {
   return `<div class="card ${top ? 'top' : 'under'}" ${top ? 'tabindex="0" aria-label="' + esc(f.name) + '. Swipe right for yes, left for no, up for craving."' : 'aria-hidden="true"'}>
     ${photoUrl(f) ? `<img src="${photoUrl(f)}" alt="Representative photo of ${esc(f.name)}" data-fallback ${top ? 'fetchpriority="high"' : 'loading="lazy"'}>` : ''}
     <div class="fallback" aria-hidden="true">${esc(f.group)}</div>
-    ${myRound()?.buckets?.[id] === 'special' ? '<span class="pill badge deal-badge">Deal nearby tonight</span>' : lvl === 'love' ? '<span class="pill badge">Saved favorite</span>' : ''}
+    ${myRound()?.buckets?.[id] === 'special' ? '<span class="pill badge deal-badge">Deal nearby tonight</span>' : lvl === 'love' && !top ? '<span class="pill badge">Saved favorite</span>' : ''}
+    ${top ? `<button type="button" class="fave ${lvl === 'love' ? 'on' : ''}" data-act="fave-food" data-arg="${id}" aria-pressed="${lvl === 'love'}">${lvl === 'love' ? '♥ Fave' : '♡ Add as fave'}</button>` : ''}
     <div class="stamp yes">YES</div><div class="stamp no">NO</div><div class="stamp really">CRAVING</div>
     <div class="shade"><div class="name">${esc(f.name)}</div><div class="meta">${esc(f.group)} · ${photoUrl(f) ? 'representative photo, not a specific restaurant’s dish' : 'photo coming soon'}</div></div>
   </div>`;
@@ -367,7 +368,7 @@ screens.review = () => {
   const cr = r.deck.filter((id) => r.answers[id] === 'really');
   return `${title('Your picks', 'Your cravings, reviewed.', locked ? 'Only you can see these. They’re locked in — unlock from the lobby to edit (until results are generated).' : 'Only you can see these. Change anything before you submit.')}
   <div class="panel small">${cr.length ? `<b>Your CRAVINGs:</b> ${cr.map((id) => esc(foodName(id))).join(' & ')}` : `No CRAVINGs yet. You get ${MAX_CRAVINGS}.`}</div>
-  <div class="panel">${seen.length ? seen.map((id) => `<div class="review-item">${photoUrl(FOOD_BY_ID[id], 120) ? `<img src="${photoUrl(FOOD_BY_ID[id], 120)}" alt="" data-fallback>` : '<span class="noimg-thumb" aria-hidden="true"></span>'}<span class="nm">${esc(foodName(id))}</span>
+  <div class="panel">${seen.length ? seen.map((id) => `<div class="review-item">${photoUrl(FOOD_BY_ID[id], 120) ? `<img src="${photoUrl(FOOD_BY_ID[id], 120)}" alt="" data-fallback>` : '<span class="noimg-thumb" aria-hidden="true"></span>'}<span class="nm">${esc(foodName(id))}</span><button type="button" class="iconbtn fave-row" data-act="fave-food" data-arg="${id}" aria-pressed="${prefOf(state.profiles[me], id) === 'love'}" aria-label="${prefOf(state.profiles[me], id) === 'love' ? 'Remove' : 'Add'} ${esc(foodName(id))} ${prefOf(state.profiles[me], id) === 'love' ? 'from' : 'as'} fave">${prefOf(state.profiles[me], id) === 'love' ? '♥' : '♡'}</button>
     <select aria-label="Answer for ${esc(foodName(id))}" data-change="review" data-arg="${id}" ${locked ? 'disabled' : ''}>${Object.entries(r.answers[id] === 'maybe' ? { ...ANS_LABEL, maybe: 'Maybe' } : ANS_LABEL).map(([k, l]) => `<option value="${k}" ${r.answers[id] === k ? 'selected' : ''} ${k === 'really' && r.answers[id] !== 'really' && cravingsLeft(r, id) <= 0 ? 'disabled' : ''}>${l}${k === 'really' && r.answers[id] !== 'really' && cravingsLeft(r, id) <= 0 ? ` (${MAX_CRAVINGS} used)` : ''}</option>`).join('')}</select></div>`).join('')
     : `<p class="muted">${r.mode === 'skip' ? 'You skipped the swipes — we’re using your saved profile.' : 'Nothing answered yet.'}</p>`}</div>
   ${locked ? btn('Back to the lobby', 'go', { arg: 'lobby', cls: 'wide secondary' }) : btn('Back to swiping', 'go', { arg: 'swipe', cls: 'wide secondary' })}`;
@@ -733,7 +734,7 @@ function bindSwipe() {
   if (!card) return;
   let sx = 0, sy = 0, dx = 0, dy = 0, dragging = false;
   const stamp = (cls, v) => { const el = card.querySelector(`.stamp.${cls}`); if (el) el.style.opacity = v; };
-  card.addEventListener('pointerdown', (e) => { dragging = true; sx = e.clientX; sy = e.clientY; card.setPointerCapture(e.pointerId); card.classList.add('dragging'); });
+  card.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dragging = true; sx = e.clientX; sy = e.clientY; card.setPointerCapture(e.pointerId); card.classList.add('dragging'); });
   card.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     dx = e.clientX - sx; dy = e.clientY - sy;
@@ -858,6 +859,13 @@ function act(name, arg) {
       state = S.submit(me, true);
       toast('idc. You know me. Using your saved favorites.');
       return go('lobby');
+    case 'fave-food': {
+      // Saves to your profile as Love (or back to neutral). Doesn't answer the card — tonight's swipe is separate.
+      const on = prefOf(state.profiles[me], arg) === 'love';
+      state = S.setPref(me, arg, on ? 'neutral' : 'love');
+      toast(on ? `${foodName(arg)} removed from your faves.` : `${foodName(arg)} saved as a fave.`);
+      return render();
+    }
     case 'answer':
       if (arg === 'really' && cravingsLeft(myRound(), myRound()?.deck[myRound()?.pos]) <= 0) { toast(`You’ve used both CRAVINGs. Undo or change one in Review picks.`); return render(); }
       state = S.answer(me, arg); return render();

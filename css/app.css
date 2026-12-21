@@ -408,3 +408,7 @@ body:has(.tabbar) .toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px))
 .chips.days { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .chips.days::-webkit-scrollbar { display: none; }
 .chips.days .chip { flex: 0 0 auto; }
+
+/* "Add as fave" on the top swipe card: saves the food as Love in My food */
+.card .fave { position: absolute; top: 12px; right: 12px; z-index: 3; padding: 8px 12px; border-radius: 999px; border: 2px solid #000; background: #fff; color: #000; font-weight: 800; font-size: 13px; cursor: pointer; }
+.card .fave.on { background: var(--accent); color: var(--accent-ink); }

@@ -148,6 +148,33 @@ await check('Swipe gesture (drag right) answers Yes', async () => {
   assert.equal(s.session.rounds.A.answers[s.session.rounds.A.deck[before]], 'yes');
 });
 
+await check('Add as fave: saves the food as Love without answering the card', async () => {
+  const name = await A.locator('.card.top .name').innerText();
+  const before = (await state(A)).session.rounds.A.pos;
+  await A.locator('.card.top .fave').click();
+  let s = await state(A);
+  const id = s.session.rounds.A.deck[s.session.rounds.A.pos];
+  assert.equal(s.profiles.A.prefs[id], 'love');
+  assert.equal(s.session.rounds.A.pos, before, 'card not answered');
+  assert.equal(await A.locator('.card.top .name').innerText(), name);
+  assert.match(await A.locator('.card.top .fave').innerText(), /Fave/);
+  await A.locator('.card.top .fave').click(); // undo the fave
+  s = await state(A);
+  assert.equal(s.profiles.A.prefs[id], undefined);
+});
+
+await check('A No tonight leaves the saved Love alone', async () => {
+  let s = await state(A);
+  const id = s.session.rounds.A.deck[s.session.rounds.A.pos];
+  await A.locator('.card.top .fave').click();
+  await A.getByRole('button', { name: 'No', exact: true }).click();
+  s = await state(A);
+  assert.equal(s.session.rounds.A.answers[id], 'no');
+  assert.equal(s.profiles.A.prefs[id], 'love');
+  await A.getByRole('button', { name: /Undo/ }).click();
+  await A.locator('.card.top .fave').click();
+});
+
 await check('CRAVING: two per person, third is blocked; card text is white with an outline', async () => {
   const color = await A.locator('.card.top .name').evaluate((el) => getComputedStyle(el).color);
   assert.equal(color, 'rgb(255, 255, 255)');
