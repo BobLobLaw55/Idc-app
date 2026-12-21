@@ -151,6 +151,7 @@ export const RESTAURANTS = R.map((r) => ({
   services: { dinein: r.svc.includes('dinein'), pickup: r.svc.includes('pickup'), delivery: r.svc.includes('delivery') },
   deliveryRadius: r.deliveryRadius,
   hours: r.hours, // same daily hours; close > 24 means after midnight
+  weekHours: r.weekHours || null, // optional Sun..Sat [open, close] or null = closed that day (real data)
   verifiedOn: DEMO_VERIFIED_ON,
   source: 'Fictional demonstration data',
   menu: r.menu.map(([name, foods, price, v, veg], i) => ({

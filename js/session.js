@@ -130,6 +130,7 @@ export function answerSettingsRequest(me, approve) {
 /** Broaden after too few matches: starter applies directly; partner sends a request. */
 export function broaden(me, changes) {
   const s = load();
+  if (!s.session) return s;
   if (s.session.startedBy === me) return update((st) => { applySettings(st, changes); st.session.votes = { A: null, B: null }; st.session.result = null; });
   return requestSettings(me, changes, 'Broaden the search');
 }
@@ -137,6 +138,7 @@ export function broaden(me, changes) {
 /** Build my deck (once). Uses partner-aware influence if the partner already submitted. */
 export function beginSwiping(me) {
   return update((s) => {
+    if (!s.session) return;
     const r = s.session.rounds[me];
     if (r.status === 'ready') return;
     if (!r.deck.length) {
@@ -170,6 +172,7 @@ const nextUnanswered = (r, from) => {
 
 export function answer(me, value) {
   return update((s) => {
+    if (!s.session) return;
     const r = s.session.rounds[me];
     if (r.status === 'ready' || r.pos >= r.deck.length) return;
     const id = r.deck[r.pos];
@@ -191,6 +194,7 @@ export function answer(me, value) {
 /** Change an answer from the review list (also undoable). */
 export function setAnswer(me, id, value) {
   return update((s) => {
+    if (!s.session) return;
     const r = s.session.rounds[me];
     if (r.status === 'ready') return;
     r.undo.push({ id, prev: r.answers[id] ?? null, pos: r.pos });
@@ -200,6 +204,7 @@ export function setAnswer(me, id, value) {
 
 export function undo(me) {
   return update((s) => {
+    if (!s.session) return;
     const r = s.session.rounds[me];
     if (r.status === 'ready') return;
     const last = r.undo.pop();
@@ -213,6 +218,7 @@ export function undo(me) {
 /** Submit. skip=true is "idc. You Know Me." — answers so far are preserved. */
 export function submit(me, skip) {
   return update((s) => {
+    if (!s.session) return;
     const r = s.session.rounds[me];
     r.mode = skip || r.pos < r.deck.length ? 'skip' : 'swipe';
     r.status = 'ready';
@@ -226,7 +232,7 @@ export function submit(me, skip) {
 /** Re-open my picks for editing (only before the Final Three is generated). */
 export function unlock(me) {
   return update((s) => {
-    if (s.session.candidates) return;
+    if (!s.session || s.session.candidates) return;
     const r = s.session.rounds[me];
     r.status = r.deck.length ? 'swiping' : 'idle';
     r.mode = null;
@@ -252,10 +258,10 @@ export function generate() {
 export function acceptShortList() {
   return update((s) => {
     const ses = s.session;
-    if (!ses.candidates?.length || ses.result) return;
+    if (!ses?.candidates?.length || ses.result) return;
     const [winner, backup = null] = ses.candidates;
     ses.result = { winner, backup, sameVote: false, eliminated: [], short: true, reasons: [ses.candidates.length === 1 ? 'Only one place fits everything tonight. Easiest decision you’ll make all week.' : 'Only two places fit. We took the stronger match and kept the other as backup.'] };
-    s.history.decisions.push({ restaurantId: winner, at: new Date().toISOString() });
+    s.history.decisions.push({ restaurantId: winner, sessionId: ses.id, at: new Date().toISOString() });
   });
 }
 
@@ -263,13 +269,13 @@ export function acceptShortList() {
 export function castVote(me, type, rid) {
   return update((s) => {
     const ses = s.session;
-    if (!['veto', 'want'].includes(type) || !ses.candidates?.includes(rid) || ses.votes[me] || ses.result) return;
+    if (!ses || !['veto', 'want'].includes(type) || !ses.candidates?.includes(rid) || ses.votes[me] || ses.result) return;
     ses.votes[me] = { type, id: rid };
     if (PEOPLE.every((p) => ses.votes[p])) {
       const names = { A: s.profiles.A.name, B: s.profiles.B.name };
       ses.result = resolveVotes(ses, ctxOf(s), names);
       ses.rejected = [...new Set([...ses.rejected, ...ses.result.eliminated])];
-      s.history.decisions.push({ restaurantId: ses.result.winner, at: new Date().toISOString() });
+      s.history.decisions.push({ restaurantId: ses.result.winner, sessionId: ses.id, at: new Date().toISOString() });
     }
   });
 }
@@ -278,7 +284,7 @@ export const eliminate = (me, rid) => castVote(me, 'veto', rid);
 
 export function requestReplacement(me, reason) {
   return update((s) => {
-    if (!s.session.result) return;
+    if (!s.session?.result) return;
     s.session.replacement = { from: me, reason, approvals: { [me]: true, [other(me)]: false } };
   });
 }
@@ -286,8 +292,8 @@ export function requestReplacement(me, reason) {
 export function respondReplacement(me, approve) {
   return update((s) => {
     const ses = s.session;
-    const rq = ses.replacement;
-    if (!rq) return;
+    const rq = ses?.replacement;
+    if (!rq || !ses.result) return;
     if (!approve) { ses.replacement = null; return; }
     rq.approvals[me] = true;
     if (!PEOPLE.every((p) => rq.approvals[p])) return;
@@ -299,7 +305,7 @@ export function respondReplacement(me, approve) {
     ses.rejected = [...new Set([...ses.rejected, current])]; // tonight only — not a permanent exclusion
     const nextBackup = findReplacement({ ...ctxOf(s), sessionRejected: ses.rejected }, { current: found.id, backup: null, rejected: ses.rejected });
     ses.result = { ...ses.result, winner: found.id, backup: nextBackup.id, replaced: found.stage, noReplacement: false, reasons: [replacementReason(found.stage, rq.reason)] };
-    s.history.decisions.push({ restaurantId: found.id, at: new Date().toISOString(), replacement: true });
+    s.history.decisions.push({ restaurantId: found.id, sessionId: ses.id, at: new Date().toISOString(), replacement: true });
   });
 }
 
@@ -314,12 +320,14 @@ function replacementReason(stage, reason) {
 
 export function widenAfterNoReplacement(me) {
   const s = load();
+  if (!s.session) return s;
   return broaden(me, { radius: Math.min(60, s.session.settings.radius + 15) });
 }
 
 export function feedback(me, data) {
   return update((s) => {
     const ses = s.session;
+    if (!ses) return;
     ses.feedback[me] = { ...(ses.feedback[me] || {}), ...data };
     const rid = ses.result?.winner;
     if (!rid) return;

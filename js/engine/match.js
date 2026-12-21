@@ -24,9 +24,23 @@ export function mealHour(time, now = new Date()) {
   return h + (m || 0) / 60;
 }
 
-export function openAt(r, hour, method) {
-  if (!r.hours) return false; // unknown hours are not confirmed hours
-  const [open, close] = r.hours;
+/**
+ * Hours for the day of the meal. Real restaurants keep different hours by weekday and close some
+ * days, so `weekHours` (Sun..Sat; each [open, close] or null = closed) wins over the older
+ * same-every-day `hours`. A meal after midnight counts toward the previous day's late hours.
+ */
+export function hoursOn(r, hour, now = new Date()) {
+  if (Array.isArray(r.weekHours) && r.weekHours.length === 7) {
+    const day = (now.getDay() + (hour < 5 ? 6 : 0)) % 7;
+    return r.weekHours[day] || null;
+  }
+  return r.hours || null;
+}
+
+export function openAt(r, hour, method, now = new Date()) {
+  const hrs = hoursOn(r, hour, now);
+  if (!hrs) return false; // closed that day, or unknown hours (never treated as open)
+  const [open, close] = hrs;
   const buffer = method === 'dinein' ? 0.75 : 0.25;
   const h = hour < 5 ? hour + 24 : hour;
   return h >= open && h <= close - buffer;
@@ -41,7 +55,7 @@ function methodOk(r, method, ctx) {
   if (method === 'dinein' && !r.services.dinein) return false;
   if (method === 'pickup' && !r.services.pickup) return false;
   if (method === 'delivery' && !(r.services.delivery && distanceMiles(s.deliveryAddress || s.location, r) <= r.deliveryRadius)) return false;
-  if (!relaxed(ctx, r.id) && !openAt(r, mealHour(s.time, ctx.now), method)) return false;
+  if (!relaxed(ctx, r.id) && !openAt(r, mealHour(s.time, ctx.now), method, ctx.now)) return false;
   if (method === 'dinein' && s.drinks && !r.bar?.length) return false; // "With lube" → sit-down places need a bar
   return true;
 }
@@ -267,7 +281,8 @@ export function scoreRestaurant(r, ctx, opts = {}) {
     budget: !s.budget || r.price <= s.budget ? 1 : Math.max(0, 1 - (r.price / s.budget - 1) / (CONFIG.budgetSlack - 1)),
     hours: (() => {
       const h = mealHour(s.time, ctx.now);
-      return r.hours[1] - (h < 5 ? h + 24 : h) < 1.5 ? 0.6 : 1;
+      const hrs = hoursOn(r, h, ctx.now);
+      return !hrs || hrs[1] - (h < 5 ? h + 24 : h) < 1.5 ? 0.6 : 1;
     })(),
     verification: picks.reduce((t, p) => t + (p.item.verification === 'dish' ? 1 : 0.6), 0) / 2,
   };
@@ -328,7 +343,10 @@ export function stretchIssues(r, ctx) {
   const s = ctx.settings;
   const out = [];
   const h = mealHour(s.time, ctx.now);
-  if (!METHODS.some((m) => openAt(r, h, m))) out.push(`Closed at your time — open ${Math.floor(r.hours[0]) % 12 || 12}${r.hours[0] >= 12 ? 'pm' : 'am'}`);
+  if (!METHODS.some((m) => openAt(r, h, m, ctx.now))) {
+    const hrs = hoursOn(r, h, ctx.now);
+    out.push(hrs ? `Closed at your time — open ${Math.floor(hrs[0]) % 12 || 12}${hrs[0] >= 12 ? 'pm' : 'am'}` : 'Closed today');
+  }
   else if (!planFor(r, strict)) out.push('Doesn’t fit what you’re up for');
   if (s.budget && r.price > s.budget * CONFIG.budgetSlack) out.push(`Over budget (~$${r.price})`);
   if (distanceMiles(s.location, r) > s.radius) out.push('Outside your radius');

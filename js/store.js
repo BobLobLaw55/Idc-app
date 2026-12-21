@@ -35,6 +35,36 @@ export function freshState() {
   };
 }
 
+/**
+ * Fill in anything an older saved state is missing, so a new field never crashes an old phone.
+ * Each new profile/history field gets its default here when it's added.
+ */
+function migrate(s) {
+  s.profiles ||= {};
+  for (const p of ['A', 'B']) {
+    const d = DEFAULT_PROFILES[p];
+    const cur = s.profiles[p] || {};
+    s.profiles[p] = { ...structuredClone(d), ...cur, prefs: cur.prefs || { ...d.prefs } };
+    for (const k of ['allergies', 'drinks', 'excludedRestaurants', 'favoriteRestaurants']) if (!Array.isArray(s.profiles[p][k])) s.profiles[p][k] = [];
+  }
+  s.group ||= {};
+  s.group.sharedExclusions ||= [];
+  s.group.pendingExclusions ||= {};
+  s.history ||= {};
+  s.history.impressions ||= { A: [], B: [] };
+  s.history.decisions ||= [];
+  s.history.visits ||= [];
+  return s;
+}
+
+// Local storage has a size limit (~5 MB). History only needs recent entries to work.
+const HISTORY_CAP = 200;
+function trim(s) {
+  if (s.history?.decisions?.length > HISTORY_CAP) s.history.decisions = s.history.decisions.slice(-HISTORY_CAP);
+  if (s.history?.visits?.length > HISTORY_CAP) s.history.visits = s.history.visits.slice(-HISTORY_CAP);
+  return s;
+}
+
 let memory = null; // fallback when storage is blocked (private mode etc.)
 
 export function load() {
@@ -43,6 +73,7 @@ export function load() {
     if (raw) {
       const s = JSON.parse(raw);
       if (s?.version === 2) {
+        migrate(s);
         if (s.session && !s.session.vibes) s.session = null; // pre-"up for" session format
         if (s.session) for (const p of ['A', 'B']) s.session.vibes[p] = normalizeVibes(s.session.vibes[p]);
         if (s.session && !s.session.lube) s.session.lube = { A: !!s.session.settings?.drinks, B: false };
@@ -58,6 +89,7 @@ export function load() {
 }
 
 function write(s) {
+  trim(s);
   memory = structuredClone(s);
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* memory only */ }
 }

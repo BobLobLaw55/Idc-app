@@ -52,7 +52,7 @@ const RAW = [
   ['enchiladas', 'Enchiladas', 'Mexican', 'casual couch deliver', 1, 'dairy', '1534352956036-cd81e27dd615'],
   ['fajitas', 'Fajitas', 'Mexican', 'date casual healthy', 1, '', 'local:fajitas.jpg'],
   ['nachos', 'Nachos', 'Mexican', 'casual couch deliver', 1, 'dairy', '1513456852971-30c0b8199d4d'],
-  ['burritobowl', 'Burrito Bowls', 'Mexican', 'casual grab deliver healthy', 1, '', ''],
+  ['burritobowl', 'Burrito Bowls', 'Mexican', 'casual grab deliver healthy', 1, '', 'local:burritobowl.jpg'],
   // ── Seafood
   ['sushi', 'Sushi', 'Seafood', 'date fancy couch deliver healthy', 1, 'fish shellfish soy', '1579871494447-9811cf80d66c'],
   ['premiumsushi', 'Chef’s Sushi & Sashimi', 'Seafood', 'date fancy healthy', 0, 'fish soy', '1553621042-f6e147245754'],

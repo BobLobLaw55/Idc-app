@@ -1,0 +1,30 @@
+name: mirror-photos
+
+# Manually triggered. Downloads every Unsplash food photo into img/food/ and pushes the result to
+# the `photo-mirror` branch for review. Copy the files to main and switch those foods to 'local:'.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tools/mirror_photos.mjs
+      - name: Push to photo-mirror branch
+        run: |
+          mkdir -p /tmp/pm && cp -r img/food /tmp/pm/food && cp photo-mirror.json /tmp/pm/
+          git config user.name "photo-mirror bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan photo-mirror
+          git rm -rqf .
+          cp -r /tmp/pm/. .
+          git add -A
+          git commit -qm "Mirrored food photos for ${GITHUB_SHA::7}"
+          git push -f origin photo-mirror

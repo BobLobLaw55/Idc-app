@@ -62,7 +62,7 @@ Each person makes **one** private move on The Final Three: **Eliminate** one pla
 Food cards show a **representative** photo of the category (never claimed to be a specific restaurant's dish).
 - Most are Unsplash photos (Unsplash License), hotlinked.
 - Ones that previously showed the wrong food were replaced with **CC0 / public-domain** photos found via Openverse, visually checked, and **self-hosted** in `img/food/` (`photo: 'local:<file>'`). Provenance is in `img/food/CREDITS.json`.
-- Foods with no verified photo yet (`photo: ''` — currently lamb chops, burrito bowls, hibachi) show the designed text card instead of a wrong photo.
+- Foods with no verified photo yet (`photo: ''` — currently lamb chops and hibachi) show the designed text card instead of a wrong photo.
 
 **Review workflow** (`.github/workflows/photo-review.yml`, run manually):
 1. `review_ids=steak,lamb` → contact sheets (current photo vs. 8 candidates) on the `photo-review` branch.

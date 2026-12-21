@@ -4,7 +4,7 @@ import { other, ctxOf } from './session.js';
 import { VIBES, METHOD_LABEL, vibeNames } from './data/vibes.js';
 import { FOODS, FOOD_BY_ID, GROUPS, ALLERGENS, photoUrl, foodName } from './data/foods.js';
 import { RESTAURANTS, RESTAURANT_BY_ID } from './data/restaurants.js';
-import { scoreRestaurant, pickLabel, distanceMiles, DRINKS, personalMatches, appetizerOptions, drinkMatch, stretchIssues } from './engine/match.js';
+import { scoreRestaurant, pickLabel, distanceMiles, DRINKS, personalMatches, appetizerOptions, drinkMatch, stretchIssues, hoursOn, mealHour } from './engine/match.js';
 import { LEVELS, prefOf } from './engine/prefs.js';
 
 const app = document.getElementById('app');
@@ -24,6 +24,7 @@ const myRound = () => ses()?.rounds?.[me];
 const myVibes = () => (ses() ? ses().vibes[me] || [] : ui.vibeDraft);
 const myLube = () => (ses() ? !!ses().lube?.[me] : ui.lubeDraft);
 const money = (n) => (n ? `$${n}` : 'No limit');
+const hoursToday = (r) => hoursOn(r, mealHour(ses()?.settings?.time), new Date());
 const fmtHour = (h) => { const hh = Math.floor(h % 24), mm = Math.round((h % 1) * 60); const ap = hh >= 12 ? 'pm' : 'am'; return `${((hh + 11) % 12) + 1}${mm ? ':' + String(mm).padStart(2, '0') : ''}${ap}`; };
 
 export function toast(msg) {
@@ -317,7 +318,7 @@ function venueFacts(r, scored) {
   const st = ses().settings;
   const miles = scored ? scored.miles : distanceMiles(st.location, r);
   const plan = scored?.plan ? `<span class="pill plan">Plan: ${METHOD_LABEL[scored.plan.method]}</span>` : '';
-  return `<div class="facts">${plan}<span class="pill">${esc(r.cuisine)}</span><span class="pill">${miles.toFixed(1)} mi</span><span class="pill">~$${r.price}/person</span><span class="pill">${fmtHour(r.hours[0])}–${fmtHour(r.hours[1])}</span><span class="pill">${['dinein', 'pickup', 'delivery'].filter((k) => r.services[k]).map((k) => METHOD_LABEL[k]).join(' · ')}</span></div>`;
+  return `<div class="facts">${plan}<span class="pill">${esc(r.cuisine)}</span><span class="pill">${miles.toFixed(1)} mi</span><span class="pill">~$${r.price}/person</span><span class="pill">${(() => { const t = hoursToday(r); return t ? `${fmtHour(t[0])}–${fmtHour(t[1])}` : 'Closed today'; })()}</span><span class="pill">${['dinein', 'pickup', 'delivery'].filter((k) => r.services[k]).map((k) => METHOD_LABEL[k]).join(' · ')}</span></div>`;
 }
 
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -588,7 +589,7 @@ screens.history = () => {
   const rows = [...(h.decisions || [])].reverse().map((d) => {
     const r = RESTAURANT_BY_ID[d.restaurantId];
     if (!r) return '';
-    const v = (h.visits || []).filter((x) => x.restaurantId === d.restaurantId && x.by === me).slice(-1)[0];
+    const v = (h.visits || []).filter((x) => x.by === me && x.restaurantId === d.restaurantId && (!d.sessionId || x.sessionId === d.sessionId)).slice(-1)[0];
     const how = v ? (v.went ? (v.rating ? rated[v.rating] : 'Went') : 'Didn’t go') : 'No feedback yet';
     return `<div class="pref-row"><span><b>${esc(r.name)}</b><br><span class="small muted">${esc(r.cuisine)} · ${fmt(d.at)}${d.replacement ? ' · replacement' : ''}</span></span><span class="pill">${how}</span></div>`;
   }).join('');
