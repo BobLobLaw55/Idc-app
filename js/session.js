@@ -2,7 +2,7 @@
 import { update, load } from './store.js';
 import { RESTAURANTS, DEMO_REGION } from './data/restaurants.js';
 import { buildDeck, partnerFoods, adaptRemaining, bonusFavorites } from './engine/deck.js';
-import { finalThree, PEOPLE } from './engine/match.js';
+import { finalThree, PEOPLE, MAX_PEOPLE } from './engine/match.js';
 import { resolveVotes, findReplacement } from './engine/decide.js';
 import { hashSeed } from './engine/rng.js';
 import { applyFreshness } from './engine/fresh.js';
@@ -16,6 +16,10 @@ function currentRestaurants(now = new Date()) {
 }
 
 export const other = (p) => (p === 'A' ? 'B' : 'A');
+/** Everyone in the group. A session keeps the group it started with. */
+export const membersOf = (s) => s.session?.members || s.members || PEOPLE;
+export const othersOf = (s, me) => membersOf(s).filter((p) => p !== me);
+const blankFor = (members, v) => Object.fromEntries(members.map((p) => [p, typeof v === 'function' ? v() : v]));
 
 const emptyRound = () => ({ status: 'idle', mode: null, deck: [], buckets: {}, pos: 0, answers: {}, undo: [], adapted: false });
 
@@ -24,9 +28,10 @@ export function ctxOf(s, extra = {}) {
   return {
     restaurants: currentRestaurants(),
     profiles: s.profiles,
+    people: membersOf(s),
     rounds: s.session?.rounds || {},
-    // Drinks rule applies if EITHER of you asked for it ("with lube").
-    settings: s.session ? { ...s.session.settings, drinks: !!(s.session.lube?.A || s.session.lube?.B) } : undefined,
+    // Drinks rule applies if ANYONE asked for it ("with lube").
+    settings: s.session ? { ...s.session.settings, drinks: Object.values(s.session.lube || {}).some(Boolean) } : undefined,
     vibes: s.session?.vibes || {},
     fallback: s.session?.fallback || [], // Final Three places that came from saved favorites
     relaxedIds: s.session?.relaxed || [], // stretch picks: some rules loosened (nothing else matched)
@@ -44,13 +49,15 @@ const deckCtx = (s, p) => ctxOf(s, { settings: { ...s.session.settings, drinks: 
 export function startSession(me, vibes, lube = false) {
   return update((s) => {
     const prof = s.profiles[me];
+    const members = [...(s.members || PEOPLE)];
     s.session = {
+      members,
       id: `s${Date.now().toString(36)}`,
       seed: Math.floor(Math.random() * 2 ** 31),
       startedBy: me,
       createdAt: new Date().toISOString(),
-      vibes: { A: [], B: [], [me]: [...vibes] }, // private per person: what each of you is up for
-      lube: { A: false, B: false, [me]: !!lube }, // private per person: "with lube" = drinks are a must
+      vibes: { ...blankFor(members, () => []), [me]: [...vibes] }, // private per person: what each of you is up for
+      lube: { ...blankFor(members, false), [me]: !!lube }, // private per person: "with lube" = drinks are a must
       settings: {
         budget: prof.budget ?? 25,
         time: { kind: 'asap', at: '19:00' },
@@ -59,9 +66,9 @@ export function startSession(me, vibes, lube = false) {
         deliveryAddress: null,
       },
       settingsRequest: null,
-      rounds: { A: emptyRound(), B: emptyRound() },
+      rounds: blankFor(members, emptyRound),
       candidates: null, pool: [], total: 0,
-      votes: { A: null, B: null }, // each: { type: 'veto' | 'want', id }
+      votes: blankFor(members, null), // couples: { type: 'veto' | 'want', id }; groups: { type: 'rank', order: [ids] }
       result: null,
       rejected: [],
       replacement: null,
@@ -72,7 +79,7 @@ export function startSession(me, vibes, lube = false) {
 }
 
 /** Re-deal unanswered cards so they respect new rules; answered cards stay. */
-function resettle(s, people = PEOPLE) {
+function resettle(s, people = membersOf(s)) {
   const st = s.session.settings;
   for (const p of people) {
     const r = s.session.rounds[p];
@@ -140,11 +147,20 @@ export function answerSettingsRequest(me, approve) {
 export function broaden(me, changes) {
   const s = load();
   if (!s.session) return s;
-  if (s.session.startedBy === me) return update((st) => { applySettings(st, changes); st.session.votes = { A: null, B: null }; st.session.result = null; });
+  if (s.session.startedBy === me) return update((st) => { applySettings(st, changes); st.session.votes = blankFor(membersOf(st), null); st.session.result = null; });
   return requestSettings(me, changes, 'Broaden the search');
 }
 
-/** Build my deck (once). Uses partner-aware influence if the partner already submitted. */
+/** Foods worth showing me, from places that suit everyone who has already finished. Private: only weights cards. */
+function groupFoods(s, ctx, me) {
+  const done = othersOf(s, me).filter((p) => s.session.rounds[p]?.status === 'ready');
+  if (!done.length) return null;
+  const map = new Map();
+  for (const p of done) for (const [f, w] of partnerFoods(ctx, p, me)) map.set(f, (map.get(f) || 0) + w / done.length);
+  return map;
+}
+
+/** Build my deck (once). Uses partner-aware influence if anyone already submitted. */
 export function beginSwiping(me) {
   return update((s) => {
     if (!s.session) return;
@@ -152,8 +168,7 @@ export function beginSwiping(me) {
     if (r.status === 'ready') return;
     if (!r.deck.length) {
       const ctx = ctxOf(s);
-      const partnerReady = s.session.rounds[other(me)].status === 'ready';
-      const partnerMap = partnerReady ? partnerFoods(ctx, other(me), me) : null;
+      const partnerMap = groupFoods(s, ctx, me);
       const out = buildDeck(deckCtx(s, me), me, { seed: hashSeed(s.session.seed, me), partnerMap });
       Object.assign(r, out, { adapted: !!partnerMap });
     }
@@ -165,11 +180,11 @@ export function beginSwiping(me) {
 export function maybeAdapt(me) {
   const s = load();
   const r = s.session?.rounds?.[me];
-  if (!r || r.status !== 'swiping' || r.adapted || s.session.rounds[other(me)].status !== 'ready') return false;
+  if (!r || r.status !== 'swiping' || r.adapted || !othersOf(s, me).some((p) => s.session.rounds[p]?.status === 'ready')) return false;
   update((st) => {
     const ctx = ctxOf(st);
     const rr = st.session.rounds[me];
-    st.session.rounds[me] = adaptRemaining(rr, ctx, me, partnerFoods(ctx, other(me), me), hashSeed(st.session.seed, me, 'adapt'));
+    st.session.rounds[me] = adaptRemaining(rr, ctx, me, groupFoods(st, ctx, me) || new Map(), hashSeed(st.session.seed, me, 'adapt'));
   });
   return true;
 }
@@ -251,7 +266,7 @@ export function unlock(me) {
 export function generate() {
   return update((s) => {
     const ses = s.session;
-    if (!ses || ses.candidates || !PEOPLE.every((p) => ses.rounds[p].status === 'ready')) return;
+    if (!ses || ses.candidates || !membersOf(s).every((p) => ses.rounds[p]?.status === 'ready')) return;
     const f = finalThree(ctxOf(s));
     ses.candidates = f.candidates;
     ses.pool = f.pool;
@@ -278,10 +293,18 @@ export function acceptShortList() {
 export function castVote(me, type, rid) {
   return update((s) => {
     const ses = s.session;
-    if (!ses || !['veto', 'want'].includes(type) || !ses.candidates?.includes(rid) || ses.votes[me] || ses.result) return;
-    ses.votes[me] = { type, id: rid };
-    if (PEOPLE.every((p) => ses.votes[p])) {
-      const names = { A: s.profiles.A.name, B: s.profiles.B.name };
+    if (!ses || ses.votes[me] || ses.result) return;
+    if (type === 'rank') {
+      // Groups: rid is the full order, best first, and must be exactly the three candidates.
+      const order = Array.isArray(rid) ? rid : [];
+      if (membersOf(s).length < 3 || order.length !== ses.candidates?.length || !order.every((id) => ses.candidates.includes(id)) || new Set(order).size !== order.length) return;
+      ses.votes[me] = { type, order };
+    } else {
+      if (!['veto', 'want'].includes(type) || !ses.candidates?.includes(rid)) return;
+      ses.votes[me] = { type, id: rid };
+    }
+    if (membersOf(s).every((p) => ses.votes[p])) {
+      const names = Object.fromEntries(membersOf(s).map((p) => [p, s.profiles[p]?.name || p]));
       ses.result = resolveVotes(ses, ctxOf(s), names);
       ses.rejected = [...new Set([...ses.rejected, ...ses.result.eliminated])];
       s.history.decisions.push({ restaurantId: ses.result.winner, sessionId: ses.id, at: new Date().toISOString() });
@@ -294,7 +317,7 @@ export const eliminate = (me, rid) => castVote(me, 'veto', rid);
 export function requestReplacement(me, reason) {
   return update((s) => {
     if (!s.session?.result) return;
-    s.session.replacement = { from: me, reason, approvals: { [me]: true, [other(me)]: false } };
+    s.session.replacement = { from: me, reason, approvals: { ...blankFor(membersOf(s), false), [me]: true } };
   });
 }
 
@@ -305,7 +328,7 @@ export function respondReplacement(me, approve) {
     if (!rq || !ses.result) return;
     if (!approve) { ses.replacement = null; return; }
     rq.approvals[me] = true;
-    if (!PEOPLE.every((p) => rq.approvals[p])) return;
+    if (!membersOf(s).every((p) => rq.approvals[p])) return;
     const current = ses.result.winner;
     const found = findReplacement(ctxOf(s), { current, backup: ses.result.backup, rejected: ses.rejected });
     ses.replacementLog.push({ from: current, reason: rq.reason, to: found.id, stage: found.stage });
@@ -370,9 +393,9 @@ export function toggleList(me, key, rid) {
 export function proposeSharedBlock(me, rid) {
   return update((s) => {
     if (s.group.sharedExclusions.includes(rid)) return;
-    const p = s.group.pendingExclusions[rid] || { A: false, B: false };
+    const p = s.group.pendingExclusions[rid] || blankFor(membersOf(s), false);
     p[me] = true;
-    if (p.A && p.B) {
+    if (membersOf(s).every((m) => p[m])) {
       s.group.sharedExclusions.push(rid);
       delete s.group.pendingExclusions[rid];
     } else s.group.pendingExclusions[rid] = p;
@@ -383,4 +406,34 @@ export function declineSharedBlock(rid) {
 }
 export function removeSharedBlock(rid) {
   return update((s) => { s.group.sharedExclusions = s.group.sharedExclusions.filter((x) => x !== rid); });
+}
+
+// ───────── Group members (2–6 people on this phone) ─────────
+const IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+/** Add a person to the group. Not while a dinner is in progress (the group is fixed per session). */
+export function addMember(name) {
+  return update((s) => {
+    s.members ||= [...PEOPLE];
+    if (s.session || s.members.length >= MAX_PEOPLE) return;
+    const id = IDS.find((x) => !s.members.includes(x));
+    s.profiles[id] = { name: String(name || '').trim().slice(0, 24) || `Person ${s.members.length + 1}`,
+      prefs: {}, allergies: [], diet: 'none', drinks: [], excludedRestaurants: [], favoriteRestaurants: [],
+      home: s.profiles.A?.home || 'Alachua, FL', radius: 25, budget: 25 };
+    s.history.impressions ||= {};
+    s.history.impressions[id] = [];
+    s.members.push(id);
+    for (const rid of Object.keys(s.group.pendingExclusions || {})) s.group.pendingExclusions[rid][id] = false;
+  });
+}
+
+/** Remove someone (never the first person). Their saved profile is deleted. */
+export function removeMember(id) {
+  return update((s) => {
+    s.members ||= [...PEOPLE];
+    if (s.session || id === 'A' || s.members.length <= 2 || !s.members.includes(id)) return;
+    s.members = s.members.filter((x) => x !== id);
+    delete s.profiles[id];
+    for (const rid of Object.keys(s.group.pendingExclusions || {})) delete s.group.pendingExclusions[rid][id];
+  });
 }

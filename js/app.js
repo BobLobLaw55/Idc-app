@@ -1,6 +1,6 @@
 import { load, subscribe, getSeat, setSeat, reset } from './store.js';
 import * as S from './session.js';
-import { other, ctxOf } from './session.js';
+import { ctxOf, membersOf } from './session.js';
 import { VIBES, METHOD_LABEL, vibeNames } from './data/vibes.js';
 import { FOODS, FOOD_BY_ID, GROUPS, ALLERGENS, photoUrl, foodName } from './data/foods.js';
 import { RESTAURANTS, RESTAURANT_BY_ID, DEMO_REGION, USING_REAL_DATA } from './data/restaurants.js';
@@ -12,11 +12,21 @@ const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
 let state = load();
 let me = getSeat();
+if (me && !membersOf(state).includes(me)) { me = null; setSeat(null); } // seat removed from the group
 const ui = { vibeDraft: [], lubeDraft: false, vote: null, handoff: false, reqDraft: null, lastRoute: null, reason: 'busy' };
 
 // ───────────────────────── helpers
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const nameOf = (p) => esc(state.profiles[p].name || (p === 'A' ? 'Person A' : 'Person B'));
+const nameOf = (p) => esc(state.profiles[p]?.name || `Person ${p}`);
+// Group helpers: 2 people reads like a couple, 3–6 like a group.
+const people = () => membersOf(state);
+const others = () => people().filter((p) => p !== me);
+const isGroup = () => people().length > 2;
+const listNames = (ids) => { const n = ids.map(nameOf); return n.length <= 2 ? n.join(' & ') : `${n.slice(0, -1).join(', ')} & ${n.at(-1)}`; };
+const theOthers = () => (isGroup() ? 'everyone else' : nameOf(others()[0]));
+const allOf = () => (isGroup() ? 'all' : 'both');
+const youAll = () => (isGroup() ? 'you all' : 'you both');
+const ORD = ['1st', '2nd', '3rd'];
 const btn = (label, act, { cls = '', arg = '', dis = false, aria = '' } = {}) =>
   `<button type="button" class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" ${dis ? 'disabled' : ''} ${aria ? `aria-label="${esc(aria)}"` : ''}>${label}</button>`;
 const chip = (label, act, arg, on) => `<button type="button" class="chip" data-act="${act}" data-arg="${esc(arg)}" aria-pressed="${!!on}">${label}</button>`;
@@ -147,10 +157,11 @@ screens.seat = () => {
   <p class="tagline">You pick the food. We pick the place.</p>
   ${title('Step zero', 'Who’s holding the phone?', 'Each person keeps their own food profile and picks in private.')}
   <div class="choices">
-    ${['A', 'B'].map((p) => `<button type="button" class="choice" data-act="seat" data-arg="${p}"><strong>I’m ${nameOf(p)}</strong><span>${s ? (s.startedBy === p ? 'Started tonight’s session' : 'Join tonight’s session') : p === 'A' ? 'Usually the one who asks first' : 'Usually the one who says “idc”'}</span></button>`).join('')}
+    ${(s?.members || people()).map((p) => `<button type="button" class="choice" data-act="seat" data-arg="${p}"><strong>I’m ${nameOf(p)}</strong><span>${s ? (s.startedBy === p ? 'Started tonight’s session' : 'Join tonight’s session') : p === 'A' ? 'Usually the one who asks first' : p === 'B' ? 'Usually the one who says “idc”' : 'Part of the group'}</span></button>`).join('')}
   </div>
   <div class="panel small muted stack">
     <p><b>Same phone?</b> Use <b>⇄ Switch</b> to hand it over — we hide everything first.</p>
+    <p><b>More than two?</b> Pick a seat, then add up to ${6} people in the <b>Us</b> tab.</p>
     <p><b>Two windows?</b> Open this page in a second tab or window on this device and pick the other person. They sync live.</p>
     <p><b>Two separate phones?</b> Not yet — that needs accounts and a backend (Phase 2). We’re not going to pretend otherwise.</p>
   </div>`;
@@ -159,14 +170,14 @@ screens.seat = () => {
 screens.vibes = () => {
   const s = ses();
   const sel = myVibes();
-  const partnerPicked = s && (s.vibes[other(me)] || []).length;
+  const picked = s ? others().filter((p) => (s.vibes[p] || []).length) : [];
   return `<div class="hero-logo">idc<span>.</span></div><p class="tagline">You pick the food. We pick the place.</p>
   ${title('Tonight', 'What are you up for?', 'Pick everything you’d be happy with — dressed up, sweatpants, in-and-out. They don’t have to make sense together.')}
   <div class="choices" role="group" aria-label="What you’re up for">
     ${VIBES.map((v) => `<button type="button" class="choice" data-act="vibe" data-arg="${v.id}" aria-pressed="${sel.includes(v.id)}"><strong>${esc(v.name)}</strong><span>${esc(v.line)}</span></button>`).join('')}
   </div>
   <button type="button" class="choice lube" data-act="lube" aria-pressed="${myLube()}"><strong>With lube 🍸</strong><span>The liquid kind, you animal. If we sit down somewhere, it has to have a bar.</span></button>
-  <p class="small muted" style="margin-top:12px">🔒 ${s ? `${nameOf(other(me))} ${partnerPicked ? 'already picked' : 'picks'} their own` : 'Your partner picks their own'} — privately. We only choose places that fit something you <i>both</i> picked.</p>
+  <p class="small muted" style="margin-top:12px">🔒 ${isGroup() ? 'Everyone picks their own' : s ? `${nameOf(others()[0])} ${picked.length ? 'already picked' : 'picks'} their own` : 'Your partner picks their own'} — privately. We only choose places that fit something you <i>${allOf()}</i> picked.</p>
   <div style="margin-top:12px">${btn(sel.length ? 'Keep going →' : 'Pick at least one', 'vibes-next', { cls: 'wide big', dis: !sel.length })}</div>`;
 };
 
@@ -213,7 +224,7 @@ function statusFor(p) {
   const r = ses().rounds[p];
   if (r.status === 'ready') return `<span class="status ready">${p === me ? 'Cravings locked in' : 'Ready'}</span>`;
   if (r.status === 'swiping') return `<span class="status going">${p === me ? 'Choosing…' : `${nameOf(p)} is choosing`}</span>`;
-  return `<span class="status">${p === me ? 'Not started' : 'Waiting for partner'}</span>`;
+  return `<span class="status">Not started</span>`;
 }
 
 function requestPanel() {
@@ -226,7 +237,7 @@ function requestPanel() {
   if (c.radius !== undefined && c.radius !== cur.radius) diff.push(`Radius → ${c.radius} mi`);
   if (c.time && JSON.stringify(c.time) !== JSON.stringify(cur.time)) diff.push(`Time → ${c.time.kind === 'at' ? c.time.at : c.time.kind === 'asap' ? 'ASAP' : 'Later tonight'}`);
   if (c.location && c.location.name !== cur.location.name) diff.push(`Area → ${esc(c.location.name)}`);
-  if (rq.from === me) return `<div class="notice">Change request sent. Waiting for ${nameOf(other(me))} to approve.</div>`;
+  if (rq.from === me) return `<div class="notice">Change request sent. Waiting for ${nameOf(ses().startedBy)} to approve.</div>`;
   return `<div class="notice warn" role="alert"><b>${nameOf(rq.from)} wants to change the plan${rq.note ? ` (${esc(rq.note)})` : ''}:</b><br>${diff.join(' · ') || 'No actual changes. Bold move.'}
     <div class="row" style="margin-top:10px">${btn('Approve', 'req-answer', { arg: 'yes', cls: 'small' })}${btn('Nope', 'req-answer', { arg: 'no', cls: 'small secondary' })}</div></div>`;
 }
@@ -234,7 +245,8 @@ function requestPanel() {
 screens.lobby = () => {
   const s = ses();
   const r = myRound();
-  const both = ['A', 'B'].every((p) => s.rounds[p].status === 'ready');
+  const both = people().every((p) => s.rounds[p]?.status === 'ready');
+  const waiting = others().filter((p) => s.rounds[p]?.status !== 'ready');
   const left = r.deck.length - Object.keys(r.answers).filter((id) => r.deck.includes(id)).length;
   let mine;
   if (r.status === 'ready') {
@@ -243,17 +255,17 @@ screens.lobby = () => {
     mine = `${btn(r.status === 'swiping' ? `Keep swiping (${left} left) →` : 'Start swiping →', 'start', { cls: 'wide big' })}
     <div class="skip">${btn('idc. You Know Me.', 'skip', { cls: 'secondary' })}<p>Skip the swipes. We’ve got your cravings covered.</p></div>`;
   }
-  return `${title('Two people, one dinner', 'Make your move.', 'Swipe what sounds good, or let your saved profile do the talking. Nobody sees anybody’s picks.')}
+  return `${title(isGroup() ? `${people().length} people, one dinner` : 'Two people, one dinner', 'Make your move.', 'Swipe what sounds good, or let your saved profile do the talking. Nobody sees anybody’s picks.')}
   <div class="panel small muted"><div style="margin-bottom:6px">You’re up for: <b>${esc(vibeNames(myVibes()).join(', '))}${myLube() ? ' + with lube 🍸' : ''}</b> ${!s.result ? `<button class="iconbtn" data-act="go" data-arg="vibes" style="margin-left:6px">Change</button>` : ''}</div>${settingsSummary(s.settings)} ${s.startedBy === me && !s.candidates ? `<button class="iconbtn" data-act="go" data-arg="setup" style="margin-left:6px">Edit</button>` : !s.candidates ? `<button class="iconbtn" data-act="go" data-arg="setup" style="margin-left:6px">Request change</button>` : ''}</div>
   ${requestPanel()}
   <div class="panel" aria-live="polite">
-    ${['A', 'B'].map((p) => `<div class="person"><div class="avatar ${p === me ? 'me' : ''}" aria-hidden="true">${nameOf(p)[0] || p}</div><div><b>${nameOf(p)}</b>${p === me ? ' <span class="small muted">(you)</span>' : ''}</div>${statusFor(p)}</div>`).join('')}
+    ${people().map((p) => `<div class="person"><div class="avatar ${p === me ? 'me' : ''}" aria-hidden="true">${nameOf(p)[0] || p}</div><div><b>${nameOf(p)}</b>${p === me ? ' <span class="small muted">(you)</span>' : ''}</div>${statusFor(p)}</div>`).join('')}
   </div>
   <div class="panel">${mine}</div>
   ${s.candidates ? btn(s.result ? 'See where we’re going →' : 'Where Are We Going?!', 'go', { arg: s.result ? 'result' : 'final', cls: 'wide big' })
     : both ? btn('Where Are We Going?!', 'generate', { cls: 'wide big' })
-      : `<p class="muted" style="text-align:center">${r.status === 'ready' ? 'Your better half is still deciding.' : 'Results unlock when you’re both done.'}</p>
-         <p class="small muted" style="text-align:center">Partner on this phone? Tap <b>⇄ Switch</b>.</p>`}`;
+      : `<p class="muted" style="text-align:center">${r.status === 'ready' ? (isGroup() ? `Still waiting on ${listNames(waiting)}.` : 'Your better half is still deciding.') : `Results unlock when you’re ${allOf()} done.`}</p>
+         <p class="small muted" style="text-align:center">${isGroup() ? 'Next person' : 'Partner'} on this phone? Tap <b>⇄ Switch</b>.</p>`}`;
 };
 
 function cardHtml(id, top) {
@@ -340,13 +352,13 @@ function extrasHtml(r, sc) {
   const apps = appetizerOptions(r, c, 3, { onlyBothLike: true });
   const d = drinkMatch(r, c);
   const dineIn = sc?.plan?.method === 'dinein';
-  const per = d.per.map((p, i) => (p.likes.length ? `${nameOf(i ? 'B' : 'A')}: ${p.served.length ? p.served.map(cap).join(' or ') : `no ${p.likes.join(' or ')} here`}` : null)).filter(Boolean);
+  const per = d.per.map((p, i) => (p.likes.length ? `${nameOf(people()[i])}: ${p.served.length ? p.served.map(cap).join(' or ') : `no ${p.likes.join(' or ')} here`}` : null)).filter(Boolean);
   const blocks = [];
   if (apps.length) {
-    blocks.push(`<div class="share"><b>Appetizers you’ll both like</b><ul class="plain">${apps.map((a) => `<li>${esc(pickLabel({ item: a.item, foodId: a.item.foods[0] }))}${a.item.price ? ` · $${a.item.price}` : ''}</li>`).join('')}</ul></div>`);
+    blocks.push(`<div class="share"><b>Appetizers you’ll ${allOf()} like</b><ul class="plain">${apps.map((a) => `<li>${esc(pickLabel({ item: a.item, foodId: a.item.foods[0] }))}${a.item.price ? ` · $${a.item.price}` : ''}</li>`).join('')}</ul></div>`);
   }
   if (d.bar.length) {
-    blocks.push(`<div class="drinks"><b>🍸 Drinks here</b>${d.bar.map(cap).join(' · ')}${per.length ? `<span class="small muted" style="display:block">${per.join(' · ')}</span>` : ''}${d.together.length ? `<span class="both">♥ ${DRINK_FOR_TWO[d.together.includes('cocktails') ? 'cocktails' : d.together[0]]}</span>` : ''}${dineIn ? '' : '<span class="hint" style="display:block">Alcohol to go depends on local law and the restaurant — check before you count on it.</span>'}</div>`);
+    blocks.push(`<div class="drinks"><b>🍸 Drinks here</b>${d.bar.map(cap).join(' · ')}${per.length ? `<span class="small muted" style="display:block">${per.join(' · ')}</span>` : ''}${d.together.length ? `<span class="both">♥ ${isGroup() ? `${cap(d.together.includes('cocktails') ? 'cocktails' : d.together[0])} for everyone` : DRINK_FOR_TWO[d.together.includes('cocktails') ? 'cocktails' : d.together[0]]}</span>` : ''}${dineIn ? '' : '<span class="hint" style="display:block">Alcohol to go depends on local law and the restaurant — check before you count on it.</span>'}</div>`);
   }
   return blocks.length ? `<div class="panel"><h2>While you’re there</h2>${blocks.join('')}</div>` : '';
 }
@@ -355,9 +367,9 @@ function extrasHtml(r, sc) {
 function fitsHtml(scored) {
   const pl = scored?.plan;
   if (!pl) return '';
-  if (pl.shared.length) return `<p class="fits">♥ You’re both up for <b>${esc(vibeNames(pl.shared).join(' & '))}</b></p>`;
+  if (pl.shared.length) return `<p class="fits">♥ You’re ${allOf()} up for <b>${esc(vibeNames(pl.shared).join(' & '))}</b></p>`;
   const part = (p) => (pl.fits[p] || []).length ? `${nameOf(p)}: ${esc(vibeNames(pl.fits[p]).join(' / '))}` : null;
-  const parts = ['A', 'B'].map(part).filter(Boolean);
+  const parts = people().map(part).filter(Boolean);
   return parts.length ? `<p class="fits">Meets you in the middle — ${parts.join(' · ')}</p>` : '';
 }
 
@@ -366,7 +378,7 @@ function fitsHtml(scored) {
 function fitsPrivate(scored) {
   const pl = scored?.plan;
   if (!pl) return '';
-  if (pl.shared.length) return `<p class="fits">♥ You’re both up for <b>${esc(vibeNames(pl.shared).join(' & '))}</b></p>`;
+  if (pl.shared.length) return `<p class="fits">♥ You’re ${allOf()} up for <b>${esc(vibeNames(pl.shared).join(' & '))}</b></p>`;
   const mine = pl.fits[me] || [];
   return mine.length ? `<p class="fits">Fits what you’re up for: <b>${esc(vibeNames(mine).join(' / '))}</b></p>` : '';
 }
@@ -382,7 +394,7 @@ function mineHtml(rid, scored) {
 function drinksPrivate(scored) {
   const d = scored?.drinks;
   if (!d || !myLube()) return '';
-  const mine = d.per[me === 'A' ? 0 : 1];
+  const mine = d.per[Math.max(0, people().indexOf(me))];
   const line = !mine.likes.length ? '' : mine.served.length ? `${mine.served.map(cap).join(' or ')} for you` : `None of your picks (${mine.likes.join(', ')})`;
   return `<div class="drinks"><b>🍸 At the bar</b>${d.bar.map(cap).join(' · ')}${line ? `<span class="small muted" style="display:block">${esc(line)}</span>` : ''}</div>`;
 }
@@ -392,12 +404,12 @@ function pairHtml(scored, { share = true } = {}) {
   if (!scored) return '<p class="small muted">This place no longer meets tonight’s rules.</p>';
   const sh = share ? scored.share : null;
   const [a, b] = scored.picks;
-  if (a.item.id === b.item.id) {
+  if (scored.picks.length === 2 && a.item.id === b.item.id) {
     return `<div class="pair one"><div><b>For both of you</b>${esc(pickLabel(a))}<span class="both">${a.bothWanted ? '♥ You both wanted this — the only match you share here' : 'The one dish here that works for both of you'}</span></div></div>
   ${sh ? `<div class="share"><b>Split this</b>${esc(sh.name || foodName(sh.foods[0]))} <span class="both">♥ You both love these</span></div>` : ''}`;
   }
-  return `<div class="pair">${scored.picks.map((p, i) => `<div><b>For ${nameOf(i ? 'B' : 'A')}</b>${esc(pickLabel(p))}${p.bothWanted ? '<span class="both">♥ You both wanted this</span>' : ''}</div>`).join('')}</div>
-  ${sh ? `<div class="share"><b>Split this</b>${esc(sh.name || foodName(sh.foods[0]))} <span class="both">♥ You both love these</span></div>` : ''}`;
+  return `<div class="pair${scored.picks.length > 2 ? ' many' : ''}">${scored.picks.map((p, i) => `<div><b>For ${nameOf(p.person || people()[i])}</b>${esc(pickLabel(p))}${p.bothWanted ? `<span class="both">♥ You ${allOf()} wanted this</span>` : ''}</div>`).join('')}</div>
+  ${sh ? `<div class="share"><b>Split this</b>${esc(sh.name || foodName(sh.foods[0]))} <span class="both">♥ You ${allOf()} love these</span></div>` : ''}`;
 }
 
 const scoreOf = (rid) => scoreRestaurant(RESTAURANT_BY_ID[rid], { ...ctxOf(state), sessionRejected: [] });
@@ -418,7 +430,7 @@ screens.final = () => {
   const s = ses();
   const c = s.candidates;
   if (!c.length) {
-    return `${title('Well, this is awkward', 'Zero matches.', 'Nothing nearby satisfies both of you under tonight’s rules. We won’t make one up.')}${requestPanel()}${broadenPanel()}`;
+    return `${title('Well, this is awkward', 'Zero matches.', `Nothing nearby satisfies ${allOf()} of you under tonight’s rules. We won’t make one up.`)}${requestPanel()}${broadenPanel()}`;
   }
   if (c.length < 3) {
     return `${title('Slim pickings', `Only ${c.length} place${c.length > 1 ? 's' : ''} fit${c.length > 1 ? '' : 's'}.`, 'We only show real matches. You can broaden the search or go with what exists.')}
@@ -426,10 +438,11 @@ screens.final = () => {
     ${btn(c.length === 1 ? 'Fine. Take me there →' : 'Pick the stronger one →', 'accept-short', { cls: 'wide big' })}`;
   }
   const myVote = s.votes?.[me];
-  const partnerVoted = !!s.votes?.[other(me)];
+  if (isGroup()) return groupFinal(s, c, myVote);
+  const partnerVoted = others().every((p) => s.votes?.[p]);
   let action;
   if (s.result) action = btn('See where we’re going →', 'go', { arg: 'result', cls: 'wide big' });
-  else if (myVote) action = `<p class="muted" style="text-align:center" aria-live="polite">${partnerVoted ? 'Both in. Calculating…' : `Waiting on ${nameOf(other(me))}. Votes stay hidden until you both submit.`}</p>`;
+  else if (myVote) action = `<p class="muted" style="text-align:center" aria-live="polite">${partnerVoted ? 'Both in. Calculating…' : `Waiting on ${theOthers()}. Votes stay hidden until you both submit.`}</p>`;
   else action = `<p class="small muted" style="text-align:center">One move each: <b>eliminate</b> one place <i>or</i> say you <b>really want</b> one. Not both.</p>`;
   return `${title('Results', 'The Final Three', 'Three restaurants. One move each. One dinner.')}
     ${!myVote && !s.result ? action : ''}
@@ -438,6 +451,35 @@ screens.final = () => {
       : (() => { const fb = c.filter((id) => s.fallback?.includes(id)).length; const n = c.length - fb; return fb ? `<div class="notice">Tonight’s cravings only found ${n || 'zero'} match${n === 1 ? '' : 'es'}, so we filled in from your saved favorites.</div>` : ''; })()}
     ${c.map((id) => venueCard(id, !myVote && !s.result)).join('')}
     ${myVote || s.result ? action : ''}`;
+}
+
+/** Groups (3–6): everyone ranks the same three, in private. Most points wins. */
+function groupFinal(s, c, myVote) {
+  const order = ui.rank || [];
+  const done = people().filter((p) => s.votes?.[p]).length;
+  let action;
+  if (s.result) action = btn('See where we’re going →', 'go', { arg: 'result', cls: 'wide big' });
+  else if (myVote) action = `<p class="muted" style="text-align:center" aria-live="polite">Your ranking is in. ${done} of ${people().length} have ranked. Rankings stay hidden until everyone’s done.</p>`;
+  else if (order.length === c.length) action = `<div class="row">${btn('Lock in my ranking', 'rank-submit', { cls: 'big' })}${btn('Start over', 'rank-reset', { cls: 'secondary' })}</div>`;
+  else action = `<p class="small muted" style="text-align:center">Tap your <b>${ORD[order.length]}</b> choice. 1st gets 3 points, 2nd gets 2, 3rd gets 1. Most points wins.</p>`;
+  return `${title('Results', 'The Final Three', `Three restaurants. Everyone ranks them. One dinner.`)}
+    ${!myVote && !s.result ? action : ''}
+    ${s.relaxed?.length ? `<div class="notice warn">Nothing matched everything tonight, so we stretched. Each pick says which rule it bends.</div>` : ''}
+    ${c.map((id) => rankCard(id, !myVote && !s.result)).join('')}
+    ${myVote || s.result ? action : ''}`;
+}
+
+function rankCard(id, canRank) {
+  const r = RESTAURANT_BY_ID[id];
+  const sc = scoreOf(id);
+  const mine = ses().votes?.[me]?.order || ui.rank || [];
+  const at = mine.indexOf(id);
+  let actions = btn('Details', 'go', { arg: `details:${id}`, cls: 'small secondary' });
+  if (at >= 0) actions += `<span class="pill want">Your ${ORD[at]}</span>`;
+  else if (canRank) actions += btn(`Make it my ${ORD[mine.length]}`, 'rank', { arg: id, cls: 'small want' });
+  return `<article class="venue ${at === 0 ? 'wanted' : ''}" id="venue-${id}"><div class="row spread"><h3>${esc(r.name)}</h3>${tileTag(id, sc) ? `<span class="pill">${tileTag(id, sc)}</span>` : ''}</div>${issuesHtml(id)}
+    ${venueFacts(r, sc)}${fitsPrivate(sc)}${mineHtml(id, sc)}${drinksPrivate(sc)}
+    <div class="row">${actions}</div></article>`;
 }
 
 function tileTag(id, sc) {
@@ -468,7 +510,7 @@ function picksPanel(rid) {
     const list = personalMatches(RESTAURANT_BY_ID[rid], c, p);
     return `<div><b>${nameOf(p)}</b>${list.length ? `<ul class="plain">${list.map((o) => `<li>${esc(pickLabel(o))}</li>`).join('')}</ul>` : '<span class="small muted">Something you can live with</span>'}</div>`;
   };
-  return `<div class="panel"><h2>What you picked that they have</h2><div class="pair">${col('A')}${col('B')}</div></div>`;
+  return `<div class="panel"><h2>What you picked that they have</h2><div class="pair${isGroup() ? ' many' : ''}">${people().map(col).join('')}</div></div>`;
 }
 
 /** One Final Three tile. Voting + confirming happens right here — no scrolling. */
@@ -484,7 +526,7 @@ function venueCard(id, canVote) {
   if (pending) {
     const isVeto = pending.type === 'veto';
     actions = `<div class="confirm" role="alertdialog" aria-label="Confirm">
-      <p><b>${isVeto ? `Eliminate ${esc(r.name)}?` : `Really want ${esc(r.name)}?`}</b><br><span class="small muted">Locked once you submit, and you ${isVeto ? 'can’t also pick a “really want”' : 'can’t also eliminate one'}. ${nameOf(other(me))} won’t see it until you’ve both voted.</span></p>
+      <p><b>${isVeto ? `Eliminate ${esc(r.name)}?` : `Really want ${esc(r.name)}?`}</b><br><span class="small muted">Locked once you submit, and you ${isVeto ? 'can’t also pick a “really want”' : 'can’t also eliminate one'}. ${theOthers()} won’t see it until you’ve both voted.</span></p>
       <div class="row">${btn(isVeto ? 'Yes, eliminate it' : 'Yes, I really want it', 'vote-confirm', { cls: isVeto ? 'small danger' : 'small' })}${btn('Never mind', 'vote-cancel', { cls: 'small secondary' })}</div></div>`;
   } else if (mineHere) {
     actions = `<div class="row">${btn('Details', 'go', { arg: `details:${id}`, cls: 'small secondary' })}<span class="pill ${mineHere.type === 'veto' ? 'veto' : 'want'}">${mineHere.type === 'veto' ? '✕ You eliminated this' : '♥ You really want this'}</span></div>`;
@@ -517,9 +559,9 @@ screens.details = (rid) => {
   <div class="panel stack"><h2>Your relationship with this place</h2>
     <label class="check"><input type="checkbox" data-change="fav" data-arg="${rid}" ${prof.favoriteRestaurants.includes(rid) ? 'checked' : ''}> Favorite</label>
     <label class="check"><input type="checkbox" data-change="exclude" data-arg="${rid}" ${prof.excludedRestaurants.includes(rid) ? 'checked' : ''}> Never recommend to me (personal block)</label>
-    ${state.group.sharedExclusions.includes(rid) ? '<p class="small">Blocked for both of you.</p>'
-      : pend?.[me] ? `<p class="small muted">You proposed a shared block. Waiting on ${nameOf(other(me))}.</p>`
-        : btn(pend ? `Agree to block it for both of us` : 'Propose a shared block', 'shared-block', { arg: rid, cls: 'small secondary' })}
+    ${state.group.sharedExclusions.includes(rid) ? `<p class="small">Blocked for ${allOf()} of you.</p>`
+      : pend?.[me] ? `<p class="small muted">You proposed a shared block. Waiting on ${listNames(people().filter((p) => !pend[p]))}.</p>`
+        : btn(pend ? `Agree to block it for ${isGroup() ? 'everyone' : 'both of us'}` : 'Propose a shared block', 'shared-block', { arg: rid, cls: 'small secondary' })}
     <p class="hint">Vetoing tonight doesn’t block a place forever. These do (and you can undo them in your profile).</p>
   </div>
   ${btn('← Back to The Final Three', 'go', { arg: 'final', cls: 'wide secondary' })}`;
@@ -533,15 +575,17 @@ screens.result = () => {
   const b = res.backup && RESTAURANT_BY_ID[res.backup];
   const m = sc?.plan?.method;
   const verb = m === 'dinein' ? 'Tonight you’re going to' : m === 'delivery' ? 'Tonight’s delivery is from' : m === 'pickup' ? 'Tonight’s pickup is from' : 'Tonight’s pick';
-  const vt = (p) => { const v = s.votes?.[p]; return v ? `${nameOf(p)} ${v.type === 'veto' ? 'cut' : 'really wanted'} ${esc(RESTAURANT_BY_ID[v.id]?.name || '—')}` : null; };
-  const votes = ['A', 'B'].some((p) => s.votes?.[p]) ? `<p class="small muted">Votes: ${['A', 'B'].map(vt).filter(Boolean).join(' · ')}</p>` : '';
+  const vt = (p) => { const v = s.votes?.[p]; return v && v.type !== 'rank' ? `${nameOf(p)} ${v.type === 'veto' ? 'cut' : 'really wanted'} ${esc(RESTAURANT_BY_ID[v.id]?.name || '—')}` : null; };
+  const votes = res.ranks
+    ? `<p class="small muted">Points: ${Object.entries(res.ranks).sort((x, y) => y[1] - x[1]).map(([id, n]) => `${esc(RESTAURANT_BY_ID[id]?.name || id)} ${n}`).join(' · ')}</p>`
+    : people().some((p) => s.votes?.[p]) ? `<p class="small muted">Votes: ${people().map(vt).filter(Boolean).join(' · ')}</p>` : '';
   const rq = s.replacement;
   const fb = s.feedback[me] || {};
   let repl;
-  if (rq && rq.from === me) repl = `<div class="notice">Replacement requested. Waiting for ${nameOf(other(me))} to approve.</div>`;
+  if (rq && rq.from === me) repl = `<div class="notice">Replacement requested. Waiting for ${listNames(people().filter((p) => !rq.approvals?.[p]))} to approve.</div>`;
   else if (rq) repl = `<div class="notice warn" role="alert"><b>${nameOf(rq.from)} wants a replacement</b> (${esc({ busy: 'too busy', closed: 'it’s closed', changed: 'changed our minds', other: 'other' }[rq.reason])}).<div class="row" style="margin-top:8px">${btn('Approve', 'repl-answer', { arg: 'yes', cls: 'small' })}${btn('No, we’re going', 'repl-answer', { arg: 'no', cls: 'small secondary' })}</div></div>`;
   else repl = `<label class="field" for="why">Why?</label><select id="why" data-change="reason">${[['busy', 'Too busy'], ['closed', 'It’s closed'], ['changed', 'Changed our minds'], ['other', 'Other']].map(([k, l]) => `<option value="${k}" ${ui.reason === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <div style="margin-top:10px">${btn('Offer a Replacement', 'repl-request', { cls: 'wide secondary' })}</div><p class="hint">Both of you have to approve. Tonight’s vetoes stay vetoed. A “closed” or “busy” report only applies to tonight.</p>`;
+    <div style="margin-top:10px">${btn('Offer a Replacement', 'repl-request', { cls: 'wide secondary' })}</div><p class="hint">${isGroup() ? 'Everyone has to approve.' : 'Both of you have to approve.'} Tonight’s vetoes stay vetoed. A “closed” or “busy” report only applies to tonight.</p>`;
   return `<div class="panel winner"><div class="eyebrow">${verb}</div><h1 tabindex="-1">${esc(r.name)}</h1>${venueFacts(r, sc)}${issuesHtml(res.winner)}${fitsHtml(sc)}
     <a class="btn wide maps" href="${mapsUrl(r)}" target="_blank" rel="noopener">📍 Open in Maps</a>
     <button type="button" class="btn wide secondary share" data-act="share">Share the plan</button>
@@ -563,7 +607,7 @@ screens.result = () => {
 
 screens.myfood = () => {
   const p = state.profiles[me];
-  return `${title('My food', nameOf(me) === 'You' ? 'Your food' : `${nameOf(me)}’s food`, 'Private to you. Your partner never sees it, only the restaurants you both match on.')}
+  return `${title('My food', nameOf(me) === 'You' ? 'Your food' : `${nameOf(me)}’s food`, `Private to you. ${isGroup() ? 'Nobody else' : 'Your partner never'} sees it, only the restaurants you ${allOf()} match on.`)}
   <div class="panel">
     <label class="field" for="pname">Display name</label><input id="pname" type="text" maxlength="24" data-change="pname" value="${esc(p.name)}">
     <label class="field" for="home">Home area</label><input id="home" type="text" data-change="home" value="${esc(p.home)}">
@@ -584,13 +628,18 @@ screens.us = () => {
   const p = state.profiles[me];
   const g = state.group;
   const pending = Object.entries(g.pendingExclusions);
-  return `${title('Us', `${nameOf(me)} & ${nameOf(other(me))}`, 'Places you love, places you’re done with, and the ones you both agreed to skip.')}
-  <div class="panel"><h2>On this phone</h2><p class="small muted">Use ⇄ at the top to hand the phone to ${nameOf(other(me))}. Separate phones need accounts, which come later.</p></div>
+  const busy = !!ses();
+  const roster = people().map((id) => `<div class="pref-row"><span><b>${nameOf(id)}</b>${id === me ? ' <span class="small muted">(you)</span>' : ''}</span>${id !== 'A' && people().length > 2 && !busy ? btn('Remove', 'member-remove', { arg: id, cls: 'small secondary', aria: `Remove ${state.profiles[id]?.name || id}` }) : ''}</div>`).join('');
+  return `${title('Us', listNames(people()), `Places you love, places you’re done with, and the ones you ${allOf()} agreed to skip.`)}
+  <div class="panel"><h2>Who’s in (${people().length} of 6)</h2>${roster}
+    ${busy ? '<p class="hint">Finish or start over tonight’s dinner to change who’s in.</p>'
+      : people().length < 6 ? `<label class="field" for="newname">Add someone</label><div class="row"><input id="newname" type="text" maxlength="24" placeholder="Their name" style="flex:1">${btn('Add', 'member-add', { cls: 'small' })}</div><p class="hint">Each person gets their own private food profile and favorites. Hand them the phone with ⇄.</p>` : '<p class="hint">Six is the max.</p>'}
+  </div>
   <div class="panel"><h2>Restaurants${USING_REAL_DATA ? '' : ' (demo list)'}</h2>
     <details class="group"><summary>Favorites & personal blocks</summary>${RESTAURANTS.map((r) => `<div class="pref-row"><span>${esc(r.name)}</span><span class="row"><label class="check small"><input type="checkbox" data-change="fav" data-arg="${r.id}" ${p.favoriteRestaurants.includes(r.id) ? 'checked' : ''}> Fav</label><label class="check small"><input type="checkbox" data-change="exclude" data-arg="${r.id}" ${p.excludedRestaurants.includes(r.id) ? 'checked' : ''}> Block</label></span></div>`).join('')}</details>
-    <h3 style="margin-top:14px">Shared blocks (both of you agreed)</h3>
+    <h3 style="margin-top:14px">Shared blocks (${isGroup() ? 'everyone' : 'both of you'} agreed)</h3>
     ${g.sharedExclusions.length ? g.sharedExclusions.map((id) => `<div class="pref-row"><span>${esc(RESTAURANT_BY_ID[id].name)}</span>${btn('Unblock', 'unblock', { arg: id, cls: 'small secondary' })}</div>`).join('') : '<p class="small muted">None yet.</p>'}
-    ${pending.map(([id, ap]) => `<div class="pref-row"><span>${esc(RESTAURANT_BY_ID[id].name)} <span class="small muted">· proposed</span></span>${ap[me] ? '<span class="small muted">Waiting on partner</span>' : `<span class="row">${btn('Agree', 'shared-block', { arg: id, cls: 'small' })}${btn('Decline', 'decline-block', { arg: id, cls: 'small secondary' })}</span>`}</div>`).join('')}
+    ${pending.map(([id, ap]) => `<div class="pref-row"><span>${esc(RESTAURANT_BY_ID[id].name)} <span class="small muted">· proposed</span></span>${ap[me] ? `<span class="small muted">Waiting on ${listNames(people().filter((x) => !ap[x]))}</span>` : `<span class="row">${btn('Agree', 'shared-block', { arg: id, cls: 'small' })}${btn('Decline', 'decline-block', { arg: id, cls: 'small secondary' })}</span>`}</div>`).join('')}
     <label class="field" for="propose">Propose a shared block</label>
     <select id="propose" data-change="propose"><option value="">Choose a restaurant…</option>${RESTAURANTS.filter((r) => !g.sharedExclusions.includes(r.id) && !g.pendingExclusions[r.id]).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
   </div>
@@ -608,7 +657,7 @@ screens.history = () => {
     const how = v ? (v.went ? (v.rating ? rated[v.rating] : 'Went') : 'Didn’t go') : 'No feedback yet';
     return `<div class="pref-row"><span><b>${esc(r.name)}</b><br><span class="small muted">${esc(r.cuisine)} · ${fmt(d.at)}${d.replacement ? ' · replacement' : ''}</span></span><span class="pill">${how}</span></div>`;
   }).join('');
-  return `${title('History', 'Where you’ve ended up', 'Every place the app picked for you two, newest first. Your feedback here shapes future picks.')}
+  return `${title('History', 'Where you’ve ended up', `Every place the app picked for ${isGroup() ? 'your group' : 'you two'}, newest first. Your feedback here shapes future picks.`)}
   <div class="panel">${rows || '<p class="muted">Nothing yet. Finish a dinner session and it shows up here.</p>'}</div>`;
 };
 
@@ -619,10 +668,10 @@ function render() {
   const [name, arg] = route.split(':');
   let body = (screens[name] || screens.seat)(arg);
   if (ui.handoff) {
-    const o = other(me);
+    const os = others();
     body = `<div class="handoff" role="dialog" aria-modal="true" aria-label="Hand off"><div><div class="hero-logo">idc<span>.</span></div>
-      <h1 tabindex="-1">Pass it to ${nameOf(o)}.</h1><p class="muted">No peeking. We’ll know. (We won’t, but still.)</p>
-      <div class="stack" style="margin-top:20px">${btn(`I’m ${nameOf(o)}`, 'handoff-confirm', { cls: 'wide big' })}${btn('Never mind', 'handoff-cancel', { cls: 'wide ghost' })}</div></div></div>`;
+      <h1 tabindex="-1">${os.length === 1 ? `Pass it to ${nameOf(os[0])}.` : 'Pass it on.'}</h1><p class="muted">No peeking. We’ll know. (We won’t, but still.)</p>
+      <div class="stack" style="margin-top:20px">${os.map((o) => btn(`I’m ${nameOf(o)}`, 'handoff-confirm', { arg: o, cls: 'wide big' })).join('')}${btn('Never mind', 'handoff-cancel', { cls: 'wide ghost' })}</div></div></div>`;
     app.innerHTML = body;
     app.querySelector('h1')?.focus();
     return;
@@ -711,9 +760,26 @@ function act(name, arg) {
       return go(arg);
     }
     case 'seat': me = arg; setSeat(arg); return go(defaultRoute());
+    case 'member-add': {
+      const el = document.getElementById('newname');
+      const before = people().length;
+      state = S.addMember(el?.value || '');
+      if (people().length > before) toast(`${nameOf(people().at(-1))} is in. Hand them the phone with ⇄ to set up their food.`);
+      return render();
+    }
+    case 'member-remove': state = S.removeMember(arg); return render();
+    case 'rank': {
+      const list = ui.rank || (ui.rank = []);
+      if (!list.includes(arg)) list.push(arg);
+      const c = ses().candidates || [];
+      if (list.length === c.length - 1) list.push(c.find((x) => !list.includes(x))); // last one is obvious
+      return render();
+    }
+    case 'rank-reset': ui.rank = []; return render();
+    case 'rank-submit': state = S.castVote(me, 'rank', ui.rank); ui.rank = []; return state.session.result ? go('result') : render();
     case 'handoff': ui.handoff = true; return render();
     case 'handoff-cancel': ui.handoff = false; return render();
-    case 'handoff-confirm': ui.handoff = false; ui.vote = null; ui.reqDraft = null; me = other(me); setSeat(me); route = null; return go(defaultRoute());
+    case 'handoff-confirm': ui.handoff = false; ui.vote = null; ui.rank = []; ui.reqDraft = null; me = people().includes(arg) ? arg : others()[0]; setSeat(me); route = null; return go(defaultRoute());
     case 'vibe': {
       const sel = [...myVibes()];
       const i = sel.indexOf(arg);
@@ -761,7 +827,7 @@ function act(name, arg) {
     case 'fb-went': state = S.feedback(me, { went: arg === '1' }); return render();
     case 'fb-rate': state = S.feedback(me, { rating: Number(arg) }); return render();
     case 'new-session': state = S.endSession(); ui.vibeDraft = []; return go('vibes');
-    case 'shared-block': state = S.proposeSharedBlock(me, arg); toast(state.group.sharedExclusions.includes(arg) ? 'Blocked for both of you.' : 'Proposed. Your partner has to agree.'); return render();
+    case 'shared-block': state = S.proposeSharedBlock(me, arg); toast(state.group.sharedExclusions.includes(arg) ? `Blocked for ${allOf()} of you.` : isGroup() ? 'Proposed. Everyone has to agree.' : 'Proposed. Your partner has to agree.'); return render();
     case 'decline-block': state = S.declineSharedBlock(arg); return render();
     case 'unblock': state = S.removeSharedBlock(arg); return render();
     case 'reset': if (confirm('Reset all demo profiles, history and sessions?')) { reset(); state = load(); me = null; setSeat(null); return go('seat'); } return;
@@ -799,7 +865,7 @@ app.addEventListener('change', (e) => {
     case 'loc': return patchSettings({ location: { ...(draftSettings().location.gps ? DEMO_REGION : draftSettings().location), name: v || 'Alachua, FL', gps: false } });
     case 'review': state = S.setAnswer(me, arg, v); return render();
     case 'reason': ui.reason = v; return undefined;
-    case 'pname': state = S.setProfile(me, { name: v.trim() || (me === 'A' ? 'You' : 'Partner') }); return render();
+    case 'pname': state = S.setProfile(me, { name: v.trim() || (me === 'A' ? 'You' : me === 'B' ? 'Partner' : `Person ${me}`) }); return render();
     case 'home': state = S.setProfile(me, { home: v.trim() }); return undefined;
     case 'pradius': state = S.setProfile(me, { radius: Number(v) }); return undefined;
     case 'pbudget': state = S.setProfile(me, { budget: Number(v) || null }); return undefined;
@@ -819,7 +885,7 @@ app.addEventListener('change', (e) => {
     case 'pref': state = S.setPref(me, arg, v); return undefined;
     case 'fav': state = S.toggleList(me, 'favoriteRestaurants', arg); return undefined;
     case 'exclude': state = S.toggleList(me, 'excludedRestaurants', arg); return undefined;
-    case 'propose': if (v) { state = S.proposeSharedBlock(me, v); toast('Proposed. Your partner has to agree.'); render(); } return undefined;
+    case 'propose': if (v) { state = S.proposeSharedBlock(me, v); toast(isGroup() ? 'Proposed. Everyone has to agree.' : 'Proposed. Your partner has to agree.'); render(); } return undefined;
     default: return undefined;
   }
 });
@@ -829,6 +895,7 @@ subscribe((s, origin) => {
   if (origin !== 'remote') return;
   const prevResult = !!state.session?.result;
   state = s;
+  if (me && !membersOf(state).includes(me)) { me = null; setSeat(null); route = null; }
   if (me && S.maybeAdapt(me)) state = load();
   if (route === 'final' && !prevResult && s.session?.result) return go('result', { focus: false });
   if (ui.handoff) return;

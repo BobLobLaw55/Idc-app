@@ -1,5 +1,5 @@
 // The Final Three elimination + replacement rules. Deterministic and evidence-based.
-import { rankRestaurants, scoreRestaurant, distanceMiles, favoriteValues, PEOPLE } from './match.js';
+import { rankRestaurants, scoreRestaurant, distanceMiles, favoriteValues, peopleOf } from './match.js';
 import { CONFIG } from '../config.js';
 
 /** Tie-break between the two survivors when both partners eliminated the same restaurant. */
@@ -44,9 +44,11 @@ const vote = (session, p) => {
  * The backup is the best remaining non-vetoed candidate, else the best of the wider pool.
  */
 export function resolveVotes(session, ctx, names = { A: 'A', B: 'B' }) {
-  const { candidates, pool = [] } = session;
-  const vs = PEOPLE.map((p) => vote(session, p));
+  const people = session.members || peopleOf(ctx);
+  const vs = people.map((p) => vote(session, p));
   if (vs.some((v) => !v)) return null;
+  if (vs.some((v) => v.type === 'rank')) return resolveRanks(session, ctx, people, vs, names);
+  const { candidates, pool = [] } = session;
   const vetoed = [...new Set(vs.filter((v) => v.type === 'veto').map((v) => v.id))];
   const wantedAll = vs.filter((v) => v.type === 'want').map((v) => v.id);
   const wanted = [...new Set(wantedAll.filter((id) => !vetoed.includes(id)))];
@@ -56,7 +58,7 @@ export function resolveVotes(session, ctx, names = { A: 'A', B: 'B' }) {
   let winner;
   let tb = null;
 
-  PEOPLE.forEach((p, i) => {
+  people.forEach((p, i) => {
     const v = vs[i];
     if (v.type === 'want' && vetoed.includes(v.id)) reasons.push(`${names[p]} really wanted ${nm(v.id)}, but it got vetoed. Vetoes win. Sorry, babe.`);
   });
@@ -85,6 +87,33 @@ export function resolveVotes(session, ctx, names = { A: 'A', B: 'B' }) {
     || null;
   const sameVote = vs.every((v) => v.type === 'veto') && vetoed.length === 1;
   return { winner, backup, sameVote, eliminated: vetoed, wanted: wantedAll, reasons };
+}
+
+/**
+ * Groups (3–6 people): everyone ranks the same three, privately. 1st = 3 points, 2nd = 2, 3rd = 1.
+ * Most points wins. A tie on points goes to the place more people ranked first, then to the better
+ * overall match. The runner-up is the backup.
+ */
+export function resolveRanks(session, ctx, people, vs, names = {}) {
+  const { candidates, pool = [] } = session;
+  const nm = (id) => ctx.restaurants.find((r) => r.id === id)?.name || id;
+  const points = Object.fromEntries(candidates.map((id) => [id, 0]));
+  const firsts = Object.fromEntries(candidates.map((id) => [id, 0]));
+  for (const v of vs) {
+    const order = (v.order || []).filter((id) => candidates.includes(id));
+    order.forEach((id, i) => { points[id] += candidates.length - i; });
+    if (order[0]) firsts[order[0]] += 1;
+  }
+  const byScore = rankIds(candidates, ctx);
+  const order = [...candidates].sort((a, b) => points[b] - points[a] || firsts[b] - firsts[a] || byScore.indexOf(a) - byScore.indexOf(b));
+  const [winner, second] = order;
+  const reasons = [`${nm(winner)} got ${points[winner]} points from ${people.length} of you${firsts[winner] ? ` (${firsts[winner]} first-place vote${firsts[winner] > 1 ? 's' : ''})` : ''}.`];
+  if (points[winner] === points[second]) {
+    reasons.push(firsts[winner] !== firsts[second] ? `Tied on points with ${nm(second)}, but more people ranked it first.` : `Dead tie with ${nm(second)}, so the better overall match won.`);
+  }
+  if (people.length === vs.filter((v) => v.order?.[0] === winner).length) reasons.unshift(`Everyone ranked ${nm(winner)} first. Unanimous. Mark the calendar.`);
+  const backup = second || rankRestaurants({ ...ctx, sessionRejected: [winner] }).find((x) => pool.includes(x.id))?.id || null;
+  return { winner, backup, sameVote: false, eliminated: [], wanted: [], ranks: points, reasons };
 }
 
 /** Back-compat name. */

@@ -384,3 +384,10 @@ body:has(.tabbar) .toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px))
 [data-style='seventies'] .winner .eyebrow { color: #ffd38a; }
 [data-style='seventies'] .winner .fits b, [data-style='seventies'] .winner .hint { color: #ffe9c9; }
 [data-style='seventies'] .winner .btn.secondary { background: #6a2a0e; border-color: #c4531e; color: #fff3dc; }
+
+/* Poster winner card: pills and highlights stay readable on the deep blue */
+[data-style='poster'] .winner .pill:not(.plan) { color: #1a2eb8; }
+[data-style='poster'] .winner .fits b { color: #ffe14d; }
+[data-style='poster'] .winner .hint { color: #e6ebff; }
+/* Groups: name columns wrap two-up */
+.pair.many > div { min-width: 0; }

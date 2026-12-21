@@ -5,6 +5,10 @@ import { METHODS, styleFits } from '../data/vibes.js';
 import { valueFn, itemValue, itemAllowed } from './prefs.js';
 
 export const PEOPLE = ['A', 'B'];
+/** Everyone in tonight's group (2–6 people). Defaults to the couple. */
+export const peopleOf = (ctx) => (ctx?.people?.length ? ctx.people : PEOPLE);
+export const MAX_PEOPLE = 6;
+const intersect = (lists) => (lists.length ? lists.reduce((a, l) => a.filter((x) => l.includes(x))) : []);
 
 export function distanceMiles(a, b) {
   const R = 3958.8;
@@ -65,7 +69,7 @@ export function activeSpecials(r, ctx) {
 function specialBonus(ctx, r, values) {
   const act = activeSpecials(r, ctx);
   if (!act.length) return 0;
-  const wanted = act.some((sp) => (sp.foods || []).some((f) => PEOPLE.some((p) => values[p](f) >= 55)));
+  const wanted = act.some((sp) => (sp.foods || []).some((f) => peopleOf(ctx).some((p) => values[p](f) >= 55)));
   return wanted ? CONFIG.specialBonus : CONFIG.specialBonus / 5;
 }
 
@@ -88,7 +92,7 @@ function methodOk(r, method, ctx) {
  * `people`. A person who hasn't picked styles yet is unconstrained. Prefers plans that hit styles
  * you share. Returns { method, fits: {A:[...],B:[...]}, shared:[...] } or null.
  */
-export function planFor(r, ctx, people = PEOPLE) {
+export function planFor(r, ctx, people = peopleOf(ctx)) {
   let best = null;
   for (const method of METHODS) {
     if (!methodOk(r, method, ctx)) continue;
@@ -103,7 +107,7 @@ export function planFor(r, ctx, people = PEOPLE) {
       score += fits[p].length;
     }
     if (!ok) continue;
-    const shared = people.length === 2 ? (fits.A || []).filter((id) => (fits.B || []).includes(id)) : [];
+    const shared = people.length >= 2 ? intersect(people.map((p) => fits[p] || [])) : [];
     score += shared.length * 3 + (method === 'dinein' && ctx.settings.drinks ? 2 : 0);
     if (!best || score > best.score) best = { method, fits, shared, score };
   }
@@ -113,7 +117,7 @@ export function excludedFor(ctx, rid) {
   const { profiles, group } = ctx;
   return (
     (group?.sharedExclusions || []).includes(rid) ||
-    PEOPLE.some((p) => (profiles[p].excludedRestaurants || []).includes(rid))
+    peopleOf(ctx).some((p) => (profiles[p]?.excludedRestaurants || []).includes(rid))
   );
 }
 
@@ -123,11 +127,11 @@ export const drinksOn = (s, plan) => !!s?.drinks && plan?.method === 'dinein';
 
 /** What each person would drink here, and what you both like that they pour. */
 export function drinkMatch(r, ctx) {
-  const per = PEOPLE.map((p) => {
+  const per = peopleOf(ctx).map((p) => {
     const likes = ctx.profiles[p].drinks || [];
-    return { likes, served: likes.filter((d) => r.bar?.includes(d)) };
+    return { p, likes, served: likes.filter((d) => r.bar?.includes(d)) };
   });
-  const together = per[0].served.filter((d) => per[1].served.includes(d));
+  const together = intersect(per.map((x) => x.served));
   return { bar: r.bar || [], per, together };
 }
 
@@ -141,7 +145,7 @@ function drinkBonus(ctx, r, plan) {
 }
 
 /** Non-food hard constraints. Returns { blocked: reason } or { plan }. */
-export function placeCheck(r, ctx, people = PEOPLE) {
+export function placeCheck(r, ctx, people = peopleOf(ctx)) {
   const s = ctx.settings;
   if (excludedFor(ctx, r.id)) return { blocked: 'permanently excluded' };
   if ((ctx.sessionRejected || []).includes(r.id)) return { blocked: 'already rejected tonight' };
@@ -176,16 +180,16 @@ function historyBonus(ctx, rid) {
   if (visits.length) bonus += ((visits.reduce((s, v) => s + v.rating, 0) / visits.length - 3) / 2) * 0.04;
   const recent = (h.decisions || []).slice(-2).some((d) => d.restaurantId === rid);
   if (recent) bonus -= 0.06; // keep favorites from appearing every single night
-  if (PEOPLE.some((p) => (ctx.profiles[p].favoriteRestaurants || []).includes(rid))) bonus += 0.03;
+  if (peopleOf(ctx).some((p) => (ctx.profiles[p].favoriteRestaurants || []).includes(rid))) bonus += 0.03;
   return bonus;
 }
 
 function vibeBonus(ctx, r, picks, plan) {
-  const all = [...(plan.fits.A || []), ...(plan.fits.B || [])];
+  const all = Object.values(plan.fits || {}).flat();
   let b = 0;
-  if (plan.shared.length) b += 0.05; // a style you're BOTH up for beats a compromise
-  if (all.includes('fancy')) b += (picks.filter((p) => UPSCALE.has(p.foodId)).length / 2) * 0.05;
-  if (all.includes('healthy')) b += (picks.filter((p) => FOOD_BY_ID[p.foodId]?.vibes.includes('healthy')).length / 2) * 0.08;
+  if (plan.shared.length) b += 0.05; // a style you're ALL up for beats a compromise
+  if (all.includes('fancy')) b += (picks.filter((p) => UPSCALE.has(p.foodId)).length / picks.length) * 0.05;
+  if (all.includes('healthy')) b += (picks.filter((p) => FOOD_BY_ID[p.foodId]?.vibes.includes('healthy')).length / picks.length) * 0.08;
   if (all.includes('quick') && r.atmosphere.includes('quick')) b += 0.02;
   return b;
 }
@@ -210,27 +214,47 @@ function optionsFor(profile, value, r, threshold = CONFIG.qualifyThreshold) {
  * The starter is display-only: it never affects which restaurant ranks higher.
  */
 export function pairDishes(r, ctx, values, threshold) {
-  const [oa, ob] = PEOPLE.map((p) => optionsFor(ctx.profiles[p], values[p], r, threshold));
-  if (!oa.length || !ob.length) return null;
-  let best = null;
-  for (const a of oa) {
-    for (const b of ob) {
-      let s = 0.7 * Math.min(a.value, b.value) + 0.3 * ((a.value + b.value) / 2);
-      if (a.item.id === b.item.id) s -= 22; // same exact dish: only if nothing else is close
-      else if (a.foodId === b.foodId) s -= 12; // two versions of the same thing
-      if (!best || s > best.s + 1e-9) best = { s, a, b };
+  const people = peopleOf(ctx);
+  const opts = people.map((p) => optionsFor(ctx.profiles[p], values[p], r, threshold));
+  if (opts.some((o) => !o.length)) return null;
+  let chosen;
+  if (people.length === 2) {
+    const [oa, ob] = opts;
+    let best = null;
+    for (const a of oa) {
+      for (const b of ob) {
+        let s = 0.7 * Math.min(a.value, b.value) + 0.3 * ((a.value + b.value) / 2);
+        if (a.item.id === b.item.id) s -= 22; // same exact dish: only if nothing else is close
+        else if (a.foodId === b.foodId) s -= 12; // two versions of the same thing
+        if (!best || s > best.s + 1e-9) best = { s, a, b };
+      }
+    }
+    chosen = [best.a, best.b];
+  } else {
+    // Groups: the person with the fewest good options picks first; later people prefer a
+    // different dish when one is close, so the table isn't six of the same plate.
+    chosen = new Array(people.length);
+    const usedItems = new Set();
+    const usedFoods = new Set();
+    const order = people.map((_, i) => i).sort((i, j) => Math.max(...opts[i].map((o) => o.value)) - Math.max(...opts[j].map((o) => o.value)) || i - j);
+    for (const i of order) {
+      const pick = [...opts[i]].sort((x, y) => (y.value - (usedItems.has(y.item.id) ? 22 : usedFoods.has(y.foodId) ? 12 : 0))
+        - (x.value - (usedItems.has(x.item.id) ? 22 : usedFoods.has(x.foodId) ? 12 : 0)) || x.item.id.localeCompare(y.item.id))[0];
+      chosen[i] = pick;
+      usedItems.add(pick.item.id);
+      usedFoods.add(pick.foodId);
     }
   }
-  const both = (f) => values.A(f) >= BOTH_WANT && values.B(f) >= BOTH_WANT;
-  const picks = [best.a, best.b].map((p) => ({ ...p, bothWanted: p.item.foods.some(both) }));
+  const both = (f) => people.every((p) => values[p](f) >= BOTH_WANT);
+  const picks = chosen.map((p, i) => ({ ...p, person: people[i], bothWanted: p.item.foods.some(both) }));
   const used = new Set(picks.map((p) => p.item.id));
   // Appetizers to split come from your SAVED profiles (both Love/Like), not tonight's swipes.
   // The only thing tonight can do is veto it: an explicit "Nah" tonight still wins.
-  const bothLikeSaved = (f) => PEOPLE.every((p) => ['love', 'like'].includes(ctx.profiles[p].prefs?.[f])
+  const bothLikeSaved = (f) => people.every((p) => ['love', 'like'].includes(ctx.profiles[p].prefs?.[f])
     && ctx.rounds?.[p]?.answers?.[f] !== 'no');
   const share = r.menu
     .filter((item) => !used.has(item.id) && item.verification !== 'unverified'
-      && PEOPLE.every((p) => itemAllowed(ctx.profiles[p], item))
+      && people.every((p) => itemAllowed(ctx.profiles[p], item))
       && item.foods.some((f) => SHAREABLE.has(f) && bothLikeSaved(f)))
     .sort((x, y) => (y.verification === 'dish') - (x.verification === 'dish') || (x.price ?? 99) - (y.price ?? 99))[0] || null;
   return { picks, share };
@@ -252,10 +276,10 @@ export function personalMatches(r, ctx, p, limit = 3) {
  * Ones both SAVED profiles Love/Like come first and are flagged (a "Nah" tonight still vetoes).
  */
 export function appetizerOptions(r, ctx, limit = 3, { onlyBothLike = false } = {}) {
-  const bothLove = (f) => PEOPLE.every((p) => ['love', 'like'].includes(ctx.profiles[p].prefs?.[f]) && ctx.rounds?.[p]?.answers?.[f] !== 'no');
+  const bothLove = (f) => peopleOf(ctx).every((p) => ['love', 'like'].includes(ctx.profiles[p].prefs?.[f]) && ctx.rounds?.[p]?.answers?.[f] !== 'no');
   return r.menu
     .filter((item) => item.verification !== 'unverified' && item.foods.some((f) => SHAREABLE.has(f))
-      && PEOPLE.every((p) => itemAllowed(ctx.profiles[p], item)))
+      && peopleOf(ctx).every((p) => itemAllowed(ctx.profiles[p], item)))
     .map((item) => ({ item, bothLove: item.foods.some((f) => SHAREABLE.has(f) && bothLove(f)) }))
     .filter((a) => !onlyBothLike || a.bothLove)
     .sort((x, y) => y.bothLove - x.bothLove || (x.item.price ?? 99) - (y.item.price ?? 99))
@@ -267,7 +291,7 @@ export function appetizerOptions(r, ctx, limit = 3, { onlyBothLike = false } = {
  * Used when tonight's cravings can't fill The Final Three, and for replacements.
  */
 export function favoriteValues(ctx) {
-  return Object.fromEntries(PEOPLE.map((p) => [p, valueFn(ctx.profiles[p], {
+  return Object.fromEntries(peopleOf(ctx).map((p) => [p, valueFn(ctx.profiles[p], {
     mode: 'skip',
     answers: Object.fromEntries(Object.entries(ctx.rounds?.[p]?.answers || {}).filter(([, a]) => a === 'no')),
   })]));
@@ -286,20 +310,23 @@ export function scoreRestaurant(r, ctx, opts = {}) {
   if (!plan) return null;
   const s = ctx.settings;
   const given = valuesFor(ctx, r.id, opts);
-  const values = Object.fromEntries(PEOPLE.map((p) => [p, given?.[p] || valueFn(ctx.profiles[p], ctx.rounds?.[p])]));
-  const bests = PEOPLE.map((p) => bestFor(ctx.profiles[p], values[p], r));
+  const people = peopleOf(ctx);
+  const values = Object.fromEntries(people.map((p) => [p, given?.[p] || valueFn(ctx.profiles[p], ctx.rounds?.[p])]));
+  const bests = people.map((p) => bestFor(ctx.profiles[p], values[p], r));
   // Stretch tier only needs SOMETHING each of you can eat; normal tiers need a real match.
   const threshold = relaxed(ctx, r.id) ? 1 : CONFIG.qualifyThreshold;
   if (bests.some((p) => !p || p.value < threshold)) return null;
   // Ranking uses each person's best dish; the dishes we SHOW are paired to differ where possible.
   const { picks, share } = pairDishes(r, ctx, values, threshold);
 
-  const [a, b] = bests.map((p) => p.value);
+  const vals = bests.map((p) => p.value);
+  const weakest = Math.min(...vals);
+  const avg = vals.reduce((t, v) => t + v, 0) / vals.length;
   const W = CONFIG.rankWeights;
   const miles = distanceMiles(s.location, r);
   const parts = {
     // weaker match dominates so one person's great match can't hide the other having nothing
-    food: (0.7 * Math.min(a, b) + 0.3 * ((a + b) / 2)) / 100,
+    food: (0.7 * weakest + 0.3 * avg) / 100,
     distance: Math.max(0, 1 - miles / s.radius),
     budget: !s.budget || r.price <= s.budget ? 1 : Math.max(0, 1 - (r.price / s.budget - 1) / (CONFIG.budgetSlack - 1)),
     hours: (() => {
@@ -307,7 +334,7 @@ export function scoreRestaurant(r, ctx, opts = {}) {
       const hrs = hoursOn(r, h, ctx.now);
       return !hrs || hrs[1] - (h < 5 ? h + 24 : h) < 1.5 ? 0.6 : 1;
     })(),
-    verification: picks.reduce((t, p) => t + (p.item.verification === 'dish' ? 1 : 0.6), 0) / 2,
+    verification: picks.reduce((t, p) => t + (p.item.verification === 'dish' ? 1 : 0.6), 0) / picks.length,
   };
   const base = Object.entries(W).reduce((t, [k, w]) => t + w * parts[k], 0);
   const specials = activeSpecials(r, ctx);
@@ -351,7 +378,7 @@ export function stretchThree(ctx) {
   const fav = favoriteValues(ctx);
   const ranked = rankRestaurants(rc, { values: fav }).map((x) => x.id);
   const two = ranked.slice(0, 2);
-  const savedIds = [...new Set(PEOPLE.flatMap((p) => ctx.profiles[p].favoriteRestaurants || []))];
+  const savedIds = [...new Set(peopleOf(ctx).flatMap((p) => ctx.profiles[p].favoriteRestaurants || []))];
   const saved = ranked.find((id) => savedIds.includes(id) && !two.includes(id))
     || savedIds.find((id) => !two.includes(id) && !excludedFor(ctx, id) && !(ctx.sessionRejected || []).includes(id)
       && scoreRestaurant(ctx.restaurants.find((r) => r.id === id), rc, { values: fav }))

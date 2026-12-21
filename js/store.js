@@ -32,6 +32,7 @@ export function freshState() {
     group: { sharedExclusions: [], pendingExclusions: {} },
     history: { impressions: { A: [], B: [] }, decisions: [], visits: [] },
     session: null,
+    members: ['A', 'B'], // 2–6 people share this phone (ids A–F)
   };
 }
 
@@ -41,8 +42,9 @@ export function freshState() {
  */
 function migrate(s) {
   s.profiles ||= {};
-  for (const p of ['A', 'B']) {
-    const d = DEFAULT_PROFILES[p];
+  if (!Array.isArray(s.members) || s.members.length < 2) s.members = ['A', 'B'];
+  for (const p of s.members) {
+    const d = DEFAULT_PROFILES[p] || { ...DEFAULT_PROFILES.B, name: `Person ${p}`, prefs: {}, drinks: [] };
     const cur = s.profiles[p] || {};
     s.profiles[p] = { ...structuredClone(d), ...cur, prefs: cur.prefs || { ...d.prefs } };
     for (const k of ['allergies', 'drinks', 'excludedRestaurants', 'favoriteRestaurants']) if (!Array.isArray(s.profiles[p][k])) s.profiles[p][k] = [];
@@ -51,7 +53,8 @@ function migrate(s) {
   s.group.sharedExclusions ||= [];
   s.group.pendingExclusions ||= {};
   s.history ||= {};
-  s.history.impressions ||= { A: [], B: [] };
+  s.history.impressions ||= {};
+  for (const p of s.members) s.history.impressions[p] ||= [];
   s.history.decisions ||= [];
   s.history.visits ||= [];
   return s;

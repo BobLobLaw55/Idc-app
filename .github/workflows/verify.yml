@@ -27,6 +27,7 @@ jobs:
           sleep 1
           node tests/e2e.mjs http://localhost:8765/
           node tests/e2e-edge.mjs http://localhost:8765/
+          node tests/e2e-group.mjs http://localhost:8765/
       - name: Food photo URLs resolve
         run: node tests/check-photos.mjs
 
@@ -56,3 +57,4 @@ jobs:
         run: |
           node tests/e2e.mjs https://bobloblaw55.github.io/Idc-app/
           node tests/e2e-edge.mjs https://bobloblaw55.github.io/Idc-app/
+          node tests/e2e-group.mjs https://bobloblaw55.github.io/Idc-app/
