@@ -99,7 +99,9 @@ create table restaurants (
   dine_in boolean, pickup boolean, delivery boolean,  -- null = unknown (never treated as yes)
   bar text[] check (bar <@ array['beer', 'wine', 'cocktails']),  -- null = unknown; '{}' = no alcohol
   status text not null default 'active' check (status in ('active', 'closed', 'temporarily_closed')),
-  menu_verified_on date,
+  menu_verified_on date,                      -- 12-month rule: older menus count as category-only
+  google_place_id text unique,               -- the ONLY Google Places field stored long term
+  delivery_radius_mi numeric(5, 1),
   source_id uuid references restaurant_sources,
   created_at timestamptz not null default now()
 );
@@ -373,3 +375,49 @@ language sql stable security definer set search_path = public as $$
                     where up.user_id = auth.uid() and up.food_id = mc.food_id and up.level in ('never', 'dislike'))
   group by mc.food_id;
 $$;
+
+
+-- ───────── Added Dec 2026 (app features that exist in the prototype) ─────────
+
+-- Deal days ("Taco Tuesday"). Public data like the menu; re-checked every 3 months.
+create table restaurant_specials (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid references restaurants on delete cascade,
+  weekdays smallint[] not null check (weekdays <@ array[0, 1, 2, 3, 4, 5, 6]::smallint[]),
+  starts time, ends time,                    -- null = all day
+  description text not null,
+  food_ids text[] not null default '{}',
+  checked_on date not null
+);
+alter table restaurant_specials enable row level security;
+create policy read_specials on restaurant_specials for select using (true);
+
+-- "This place is closed" reports. One per person per place. The reporter stops seeing it at once
+-- (app side); after more than 5 different people report it, it's hidden for everyone and queued
+-- for review. If a later check finds it open, reporters are told and it comes back.
+create table restaurant_closure_reports (
+  restaurant_id uuid references restaurants on delete cascade,
+  user_id uuid references users on delete cascade,
+  reported_at timestamptz not null default now(),
+  resolved text check (resolved in ('confirmed_closed', 'still_open')),
+  primary key (restaurant_id, user_id)
+);
+alter table restaurant_closure_reports enable row level security;
+create policy own_reports on restaurant_closure_reports for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+-- Report counts are read through this function only, so nobody can see who else reported.
+create or replace function closure_report_count(rid uuid) returns int
+  language sql stable security definer set search_path = public as
+  $$ select count(*)::int from restaurant_closure_reports where restaurant_id = rid and resolved is null $$;
+
+-- Linking two phones: one partner makes a short-lived code, the other types it in.
+create table partner_invites (
+  code text primary key,                     -- 6 characters, single use
+  group_id uuid references partner_groups on delete cascade,
+  created_by uuid references users on delete cascade,
+  expires_at timestamptz not null default now() + interval '1 day',
+  used_by uuid references users
+);
+alter table partner_invites enable row level security;
+create policy own_invites on partner_invites for all using (created_by = auth.uid()) with check (created_by = auth.uid());
+-- Accepting goes through a SECURITY DEFINER function (to be written with the Edge Functions) so a
+-- code can't be listed or guessed in bulk.

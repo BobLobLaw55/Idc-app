@@ -3,9 +3,10 @@ import * as S from './session.js';
 import { other, ctxOf } from './session.js';
 import { VIBES, METHOD_LABEL, vibeNames } from './data/vibes.js';
 import { FOODS, FOOD_BY_ID, GROUPS, ALLERGENS, photoUrl, foodName } from './data/foods.js';
-import { RESTAURANTS, RESTAURANT_BY_ID } from './data/restaurants.js';
-import { scoreRestaurant, pickLabel, distanceMiles, DRINKS, personalMatches, appetizerOptions, drinkMatch, stretchIssues, hoursOn, mealHour } from './engine/match.js';
+import { RESTAURANTS, RESTAURANT_BY_ID, DEMO_REGION, USING_REAL_DATA } from './data/restaurants.js';
+import { scoreRestaurant, pickLabel, distanceMiles, DRINKS, personalMatches, appetizerOptions, drinkMatch, stretchIssues, hoursOn, mealHour, activeSpecials } from './engine/match.js';
 import { LEVELS, prefOf } from './engine/prefs.js';
+import { freshnessOf } from './engine/fresh.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
@@ -112,7 +113,7 @@ function header() {
     ? `<button type="button" class="iconbtn" data-act="handoff" aria-label="Switch person (hand off the phone), now ${nameOf(me)}">⇄ ${nameOf(me)}</button>`
     : '');
   return `<header class="top"><div class="left">${back}<div class="logo" aria-hidden="true">idc<span>.</span></div></div><div class="right">${right}</div></header>
-  <div class="demo-banner" role="note">Demo mode · every restaurant, menu, price and hour shown is <b>fictional</b>.</div>`;
+  ${USING_REAL_DATA ? '' : '<div class="demo-banner" role="note">Demo mode · every restaurant, menu, price and hour shown is <b>fictional</b>.</div>'}`;
 }
 
 const TAB_ICONS = {
@@ -174,7 +175,7 @@ function setupControls(st, editable) {
   const budgetPreset = [15, 25, 40, null];
   const custom = st.budget && !budgetPreset.includes(st.budget);
   return `
-  ${myVibes().some((v) => ['delivery', 'casual', 'healthy'].includes(v)) ? `<label class="field" for="addr">Delivery address <span class="muted">(if delivery wins)</span></label><input id="addr" type="text" data-change="addr" ${dis} value="${esc(st.deliveryAddress?.name || '')}" placeholder="Home (demo uses the Alachua area)"><p class="hint">Real delivery eligibility depends on the actual address and the provider. Demo restaurants use a pretend delivery radius.</p>` : ''}
+  ${myVibes().some((v) => ['delivery', 'casual', 'healthy'].includes(v)) ? `<label class="field" for="addr">Delivery address <span class="muted">(if delivery wins)</span></label><input id="addr" type="text" data-change="addr" ${dis} value="${esc(st.deliveryAddress?.name || '')}" placeholder="Home"><p class="hint">Real delivery eligibility depends on the actual address and the provider. ${USING_REAL_DATA ? 'We only check distance, so confirm in the delivery app.' : 'Demo restaurants use a pretend delivery radius.'}</p>` : ''}
   <label class="field">Budget per person</label>
   <div class="chips" role="group" aria-label="Budget">${budgetPreset.map((b) => chip(b ? `$${b}` : 'No set limit', 'set-budget', String(b ?? ''), st.budget === b)).join('')}${chip('Custom', 'set-budget', 'custom', custom)}</div>
   ${custom || ui.customBudget ? `<input type="number" min="5" max="300" inputmode="numeric" aria-label="Custom budget per person" data-change="budget" ${dis} value="${st.budget || ''}" style="margin-top:8px">` : ''}
@@ -183,9 +184,13 @@ function setupControls(st, editable) {
   ${st.time.kind === 'at' ? `<input type="time" aria-label="Meal time" data-change="time" ${dis} value="${esc(st.time.at)}" style="margin-top:8px">` : ''}
   <label class="field" for="radius">Search radius</label>
   <select id="radius" data-change="radius" ${dis}>${[5, 10, 15, 25, 40].map((r) => `<option value="${r}" ${st.radius === r ? 'selected' : ''}>${r} miles</option>`).join('')}</select>
-  <label class="field" for="loc">Area</label>
-  <input id="loc" type="text" data-change="loc" ${dis} value="${esc(st.location.name)}">
-  <p class="hint">Demo restaurants cover ~25 miles around Alachua, FL. Real location search and “on my way home” pickup routing are planned, not built.</p>`;
+  <label class="field" for="loc">Searching around</label>
+  <div class="row"><input id="loc" type="text" data-change="loc" ${dis} value="${esc(st.location.name)}" style="flex:1">${btn(ui.locating ? 'Finding you…' : '📍 Use my location', 'locate', { cls: 'small secondary' })}</div>
+  ${(() => {
+    const away = distanceMiles(st.location, DEMO_REGION);
+    if (st.location.gps && away > 30) return `<p class="notice warn">You’re about ${Math.round(away)} miles from Alachua, FL. The restaurants loaded so far are all around Alachua, so you’ll mostly get stretch picks here.</p>`;
+    return st.location.gps ? '<p class="hint">Using your phone’s location. Distances are measured from here.</p>' : '<p class="hint">Typing a town name doesn’t move the search yet; use your location for real distances. Restaurants loaded so far cover ~25 miles around Alachua, FL.</p>';
+  })()}`;
 }
 
 screens.setup = () => {
@@ -257,7 +262,7 @@ function cardHtml(id, top) {
   return `<div class="card ${top ? 'top' : 'under'}" ${top ? 'tabindex="0" aria-label="' + esc(f.name) + '. Swipe right for yes, left for nah, up for really want this."' : 'aria-hidden="true"'}>
     ${photoUrl(f) ? `<img src="${photoUrl(f)}" alt="Representative photo of ${esc(f.name)}" data-fallback ${top ? 'fetchpriority="high"' : 'loading="lazy"'}>` : ''}
     <div class="fallback" aria-hidden="true">${esc(f.group)}</div>
-    ${lvl === 'love' ? '<span class="pill badge">Saved favorite</span>' : ''}
+    ${myRound()?.buckets?.[id] === 'special' ? '<span class="pill badge deal-badge">Deal nearby tonight</span>' : lvl === 'love' ? '<span class="pill badge">Saved favorite</span>' : ''}
     <div class="stamp yes">YES</div><div class="stamp no">NAH</div><div class="stamp really">REALLY WANT</div>
     <div class="shade"><div class="name">${esc(f.name)}</div><div class="meta">${esc(f.group)} · ${photoUrl(f) ? 'representative photo, not a specific restaurant’s dish' : 'photo coming soon'}</div></div>
   </div>`;
@@ -275,7 +280,7 @@ screens.swipe = () => {
   const tools = `<div class="swipe-tools">${btn('↶ Undo', 'undo', { cls: 'small secondary', dis: !r.undo.length })}${btn('Review picks', 'go', { arg: 'review', cls: 'small ghost', dis: !answered })}</div>`;
   if (!r.deck.length) {
     const mine = ses().startedBy === me;
-    return `${title('Tonight’s cravings', 'Nothing to swipe. Yet.', 'No demo restaurant fits tonight’s rules — at this hour most of them are closed, or the budget/radius is tight.')}
+    return `${title('Tonight’s cravings', 'Nothing to swipe. Yet.', 'No restaurant fits tonight’s rules — at this hour most of them are closed, or the budget/radius is tight.')}
     <div class="panel stack">${mine
       ? `${btn('Plan for later tonight', 'empty-fix', { arg: JSON.stringify({ time: { kind: 'later', at: '19:00' } }), cls: 'wide' })}${btn('Plan for 7:00pm', 'empty-fix', { arg: JSON.stringify({ time: { kind: 'at', at: '19:00' } }), cls: 'wide secondary' })}${btn('Edit the ground rules', 'go', { arg: 'setup', cls: 'wide ghost' })}`
       : `<p class="muted">${nameOf(ses().startedBy)} set the rules. Ask them to change the time or budget.</p>${btn('Request a change', 'go', { arg: 'setup', cls: 'wide secondary' })}`}</div>`;
@@ -318,7 +323,12 @@ function venueFacts(r, scored) {
   const st = ses().settings;
   const miles = scored ? scored.miles : distanceMiles(st.location, r);
   const plan = scored?.plan ? `<span class="pill plan">Plan: ${METHOD_LABEL[scored.plan.method]}</span>` : '';
-  return `<div class="facts">${plan}<span class="pill">${esc(r.cuisine)}</span><span class="pill">${miles.toFixed(1)} mi</span><span class="pill">~$${r.price}/person</span><span class="pill">${(() => { const t = hoursToday(r); return t ? `${fmtHour(t[0])}–${fmtHour(t[1])}` : 'Closed today'; })()}</span><span class="pill">${['dinein', 'pickup', 'delivery'].filter((k) => r.services[k]).map((k) => METHOD_LABEL[k]).join(' · ')}</span></div>`;
+  return `<div class="facts">${plan}<span class="pill">${esc(r.cuisine)}</span><span class="pill">${miles.toFixed(1)} mi</span><span class="pill">~$${r.price}/person</span><span class="pill">${(() => { const t = hoursToday(r); return t ? `${fmtHour(t[0])}–${fmtHour(t[1])}` : 'Closed today'; })()}</span><span class="pill">${['dinein', 'pickup', 'delivery'].filter((k) => r.services[k]).map((k) => METHOD_LABEL[k]).join(' · ')}</span></div>${dealHtml(r, scored)}`;
+}
+
+function dealHtml(r, scored) {
+  const list = scored?.specials || activeSpecials(r, ctxOf(state));
+  return list.length ? list.map((sp) => `<p class="deal"><b>Deal tonight</b> ${esc(sp.text)}</p>`).join('') : '';
 }
 
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -434,7 +444,7 @@ function tileTag(id, sc) {
   const s = ses();
   if (s.saved === id) return 'Your saved spot';
   if (s.relaxed?.includes(id)) return 'Stretch pick';
-  return sc?.fromFavorites ? 'From your favorites' : 'Demo';
+  return sc?.fromFavorites ? 'From your favorites' : RESTAURANT_BY_ID[id]?.demo ? 'Demo' : '';
 }
 
 /** Stretch picks say plainly which of tonight's rules they bend. */
@@ -483,7 +493,7 @@ function venueCard(id, canVote) {
       ? btn('Eliminate', 'vote', { arg: `veto:${id}`, cls: 'small danger', aria: `Eliminate ${r.name}` }) + btn('Really want this!', 'vote', { arg: `want:${id}`, cls: 'small want', aria: `Really want ${r.name}` })
       : ''}</div>`;
   }
-  return `<article class="venue ${cls}" id="venue-${id}"><div class="row spread"><h3>${esc(r.name)}</h3><span class="pill">${tileTag(id, sc)}</span></div>${issuesHtml(id)}
+  return `<article class="venue ${cls}" id="venue-${id}"><div class="row spread"><h3>${esc(r.name)}</h3>${tileTag(id, sc) ? `<span class="pill">${tileTag(id, sc)}</span>` : ''}</div>${issuesHtml(id)}
     ${venueFacts(r, sc)}${fitsPrivate(sc)}${mineHtml(id, sc)}${drinksPrivate(sc)}
     ${actions}</article>`;
 }
@@ -493,12 +503,16 @@ screens.details = (rid) => {
   const sc = scoreOf(rid);
   const prof = state.profiles[me];
   const pend = state.group.pendingExclusions[rid];
-  const vb = { dish: 'Demo dish', category: 'Demo category', unverified: 'Unverified, not used' };
-  return `${title(esc(r.cuisine), esc(r.name), `${r.atmosphere.join(' · ')} · fictional demo restaurant`)}
+  const fresh = freshnessOf(r);
+  const vb = r.demo ? { dish: 'Demo dish', category: 'Demo category', unverified: 'Unverified, not used' }
+    : fresh === 'stale' ? { dish: 'Old menu: category only', category: 'Category only', unverified: 'Unverified, not used' }
+    : fresh === 'expired' ? { dish: 'Menu too old, not used', category: 'Menu too old, not used', unverified: 'Unverified, not used' }
+    : { dish: 'Verified dish', category: 'Category only', unverified: 'Unverified, not used' };
+  return `${title(esc(r.cuisine), esc(r.name), `${r.atmosphere.join(' · ')}${r.demo ? ' · fictional demo restaurant' : ''}`)}
   ${venueFacts(r, sc)}${fitsPrivate(sc)}${mineHtml(rid, sc)}${drinksPrivate(sc)}
-  <div class="panel"><h2>Menu (demo)</h2>${r.menu.map((m) => `<div class="pref-row"><span>${esc(m.name || foodName(m.foods[0]))}${m.price ? ` · $${m.price}` : ''}</span><span class="pill">${vb[m.verification]}</span></div>`).join('')}
-    <p class="hint">Source: ${esc(r.source)} · demo data dated ${esc(r.verifiedOn)} · not a real restaurant, so nothing here is verified.</p></div>
-  <div class="panel small"><b>Drinks (demo):</b> ${r.bar.length ? r.bar.map(cap).join(' · ') : 'No alcohol served'}</div>
+  <div class="panel"><h2>Menu${r.demo ? ' (demo)' : ''}</h2>${r.menu.map((m) => `<div class="pref-row"><span>${esc(m.name || foodName(m.foods[0]))}${m.price ? ` · $${m.price}` : ''}</span><span class="pill">${vb[m.verification]}</span></div>`).join('')}
+    <p class="hint">Source: ${esc(r.source)} · ${r.demo ? `demo data dated ${esc(r.verifiedOn)} · not a real restaurant, so nothing here is verified.` : `menu last checked ${esc(r.menuDate || 'unknown')}${fresh === 'stale' ? ' · over 12 months old, so dishes count as categories only' : fresh === 'expired' ? ' · over 2 years old, so it isn’t used for matches' : ''}`}</p></div>
+  <div class="panel small"><b>Drinks${r.demo ? ' (demo)' : ''}:</b> ${r.bar.length ? r.bar.map(cap).join(' · ') : 'No alcohol served'}</div>
   <div class="notice warn">Allergies? Menu matches are not allergy guarantees. Always confirm with the restaurant.</div>
   <div class="panel stack"><h2>Your relationship with this place</h2>
     <label class="check"><input type="checkbox" data-change="fav" data-arg="${rid}" ${prof.favoriteRestaurants.includes(rid) ? 'checked' : ''}> Favorite</label>
@@ -530,7 +544,8 @@ screens.result = () => {
     <div style="margin-top:10px">${btn('Offer a Replacement', 'repl-request', { cls: 'wide secondary' })}</div><p class="hint">Both of you have to approve. Tonight’s vetoes stay vetoed. A “closed” or “busy” report only applies to tonight.</p>`;
   return `<div class="panel winner"><div class="eyebrow">${verb}</div><h1 tabindex="-1">${esc(r.name)}</h1>${venueFacts(r, sc)}${issuesHtml(res.winner)}${fitsHtml(sc)}
     <a class="btn wide maps" href="${mapsUrl(r)}" target="_blank" rel="noopener">📍 Open in Maps</a>
-    <p class="hint" style="text-align:center">Demo restaurant — this opens its pretend location.</p></div>
+    <button type="button" class="btn wide secondary share" data-act="share">Share the plan</button>
+    ${r.demo ? '<p class="hint" style="text-align:center">Demo restaurant — this opens its pretend location.</p>' : ''}</div>
   ${picksPanel(res.winner)}
   ${extrasHtml(r, sc)}
   ${res.sameVote ? `<div class="notice">You both vetoed the same place. A shocking development in the ‘I don’t care’ household.</div>` : ''}
@@ -571,7 +586,7 @@ screens.us = () => {
   const pending = Object.entries(g.pendingExclusions);
   return `${title('Us', `${nameOf(me)} & ${nameOf(other(me))}`, 'Places you love, places you’re done with, and the ones you both agreed to skip.')}
   <div class="panel"><h2>On this phone</h2><p class="small muted">Use ⇄ at the top to hand the phone to ${nameOf(other(me))}. Separate phones need accounts, which come later.</p></div>
-  <div class="panel"><h2>Restaurants (demo list)</h2>
+  <div class="panel"><h2>Restaurants${USING_REAL_DATA ? '' : ' (demo list)'}</h2>
     <details class="group"><summary>Favorites & personal blocks</summary>${RESTAURANTS.map((r) => `<div class="pref-row"><span>${esc(r.name)}</span><span class="row"><label class="check small"><input type="checkbox" data-change="fav" data-arg="${r.id}" ${p.favoriteRestaurants.includes(r.id) ? 'checked' : ''}> Fav</label><label class="check small"><input type="checkbox" data-change="exclude" data-arg="${r.id}" ${p.excludedRestaurants.includes(r.id) ? 'checked' : ''}> Block</label></span></div>`).join('')}</details>
     <h3 style="margin-top:14px">Shared blocks (both of you agreed)</h3>
     ${g.sharedExclusions.length ? g.sharedExclusions.map((id) => `<div class="pref-row"><span>${esc(RESTAURANT_BY_ID[id].name)}</span>${btn('Unblock', 'unblock', { arg: id, cls: 'small secondary' })}</div>`).join('') : '<p class="small muted">None yet.</p>'}
@@ -612,7 +627,7 @@ function render() {
     app.querySelector('h1')?.focus();
     return;
   }
-  app.innerHTML = `<div class="wrap${me ? ' has-tabs' : ''}">${header()}<main>${body}</main><div class="footer">idc. v2 prototype · fictional demo data · no real menus, hours, delivery or ordering</div></div>${tabBar()}`;
+  app.innerHTML = `<div class="wrap${me ? ' has-tabs' : ''}">${header()}<main>${body}</main><div class="footer">${USING_REAL_DATA ? 'idc. · menus from each restaurant’s own source, dated on each place · always confirm allergies with the restaurant' : 'idc. v2 prototype · fictional demo data · no real menus, hours, delivery or ordering'}</div></div>${tabBar()}`;
   app.querySelectorAll('img[data-fallback]').forEach((img) => {
     const fail = () => { img.closest('.card')?.classList.add('noimg'); if (!img.closest('.card')) img.style.visibility = 'hidden'; };
     if (img.complete && img.naturalWidth === 0 && img.src) fail();
@@ -669,6 +684,28 @@ function act(name, arg) {
     case 'style': { const t = STYLES[(STYLES.indexOf(curStyle()) + 1) % STYLES.length]; applyStyle(t); toast(`Style: ${STYLE_NAMES[t]}`); return render(); }
     case 'back': return go(backTarget() || defaultRoute());
     case 'go': return go(arg);
+    case 'share': {
+      const res = ses()?.result;
+      if (!res) return undefined;
+      const r = RESTAURANT_BY_ID[res.winner];
+      const text = `Dinner’s decided: ${r.name}${r.demo ? ' (demo place)' : ''}. Map: ${mapsUrl(r)}`;
+      if (navigator.share) { navigator.share({ title: 'idc.', text }).catch(() => {}); return undefined; }
+      if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a text.'), () => toast(text)); return undefined; }
+      return toast(text);
+    }
+    case 'locate': {
+      if (!navigator.geolocation) return toast('This browser can’t share location.');
+      ui.locating = true; render();
+      navigator.geolocation.getCurrentPosition((pos) => {
+        ui.locating = false;
+        patchSettings({ location: { name: 'My location', lat: +pos.coords.latitude.toFixed(4), lng: +pos.coords.longitude.toFixed(4), gps: true } });
+        toast('Searching around your location.');
+      }, (err) => {
+        ui.locating = false; render();
+        toast(err.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings.' : 'Couldn’t get your location. Try again outside or with Wi-Fi on.');
+      }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+      return undefined;
+    }
     case 'tab': {
       if (arg === 'tonight') { const t = ui.lastRoute && !isTabRoute(ui.lastRoute) && validRoute(ui.lastRoute) ? ui.lastRoute : defaultRoute(); return go(t); }
       return go(arg);
@@ -759,7 +796,7 @@ app.addEventListener('change', (e) => {
     case 'budget': return patchSettings({ budget: Number(v) || null });
     case 'time': return patchSettings({ time: { kind: 'at', at: v } });
     case 'radius': return patchSettings({ radius: Number(v) });
-    case 'loc': return patchSettings({ location: { ...draftSettings().location, name: v || 'Alachua, FL' } });
+    case 'loc': return patchSettings({ location: { ...(draftSettings().location.gps ? DEMO_REGION : draftSettings().location), name: v || 'Alachua, FL', gps: false } });
     case 'review': state = S.setAnswer(me, arg, v); return render();
     case 'reason': ui.reason = v; return undefined;
     case 'pname': state = S.setProfile(me, { name: v.trim() || (me === 'A' ? 'You' : 'Partner') }); return render();

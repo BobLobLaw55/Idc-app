@@ -5,6 +5,15 @@ import { buildDeck, partnerFoods, adaptRemaining, bonusFavorites } from './engin
 import { finalThree, PEOPLE } from './engine/match.js';
 import { resolveVotes, findReplacement } from './engine/decide.js';
 import { hashSeed } from './engine/rng.js';
+import { applyFreshness } from './engine/fresh.js';
+
+// Menus older than 12 months count as weaker evidence (see engine/fresh.js). Recomputed daily.
+let freshCache = { day: null, list: RESTAURANTS };
+function currentRestaurants(now = new Date()) {
+  const day = now.toDateString();
+  if (freshCache.day !== day) freshCache = { day, list: applyFreshness(RESTAURANTS, now) };
+  return freshCache.list;
+}
 
 export const other = (p) => (p === 'A' ? 'B' : 'A');
 
@@ -13,7 +22,7 @@ const emptyRound = () => ({ status: 'idle', mode: null, deck: [], buckets: {}, p
 /** Engine context built from state. */
 export function ctxOf(s, extra = {}) {
   return {
-    restaurants: RESTAURANTS,
+    restaurants: currentRestaurants(),
     profiles: s.profiles,
     rounds: s.session?.rounds || {},
     // Drinks rule applies if EITHER of you asked for it ("with lube").

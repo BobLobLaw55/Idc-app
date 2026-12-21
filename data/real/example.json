@@ -1,0 +1,23 @@
+[
+  {
+    "_note": "EXAMPLE ONLY. A made-up place showing the format. Real entries go in data/real/restaurants.json.",
+    "name": "Example Taco Spot",
+    "placeId": "EXAMPLE_PLACE_ID",
+    "cuisine": "Mexican",
+    "atmosphere": ["casual", "quick"],
+    "price": 15,
+    "lat": 29.79, "lng": -82.49,
+    "bar": ["beer"],
+    "services": ["dinein", "pickup"],
+    "hours": { "Sun": "11:00-21:00", "Mon": "closed", "Tue": "11:00-21:00", "Wed": "11:00-21:00", "Thu": "closed", "Fri": "11:00-22:00", "Sat": "11:00-22:00" },
+    "menuDate": "2026-12-01",
+    "source": "https://example.com/menu",
+    "specials": [{ "days": ["Tue"], "text": "Taco Tuesday: $2 tacos", "foods": ["tacos"], "checked": "2026-12-01" }],
+    "menu": [
+      { "name": "Street Tacos (3)", "foods": ["tacos"], "price": 11 },
+      { "name": "Birria Tacos", "foods": ["birria", "tacos"], "price": 14 },
+      { "name": "Chicken Quesadilla", "foods": ["quesadilla"], "price": 12 },
+      { "name": "Burrito Bowl", "foods": ["burritobowl"], "price": 12, "veg": false }
+    ]
+  }
+]

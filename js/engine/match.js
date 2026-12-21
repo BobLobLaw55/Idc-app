@@ -46,6 +46,29 @@ export function openAt(r, hour, method, now = new Date()) {
   return h >= open && h <= close - buffer;
 }
 
+/**
+ * Specials / deal days on the day (and time) of the meal. Data shape on a restaurant:
+ *   specials: [{ days: [2], from: 16, to: 21, text: 'Taco Tuesday: $2 tacos', foods: ['tacos'] }]
+ * days: 0 = Sunday … 6 = Saturday. from/to optional (hours, decimal). A meal after midnight counts
+ * toward the previous day, like hours do.
+ */
+export function activeSpecials(r, ctx) {
+  if (!r.specials?.length) return [];
+  const now = ctx.now || new Date();
+  const h = mealHour(ctx.settings?.time, now);
+  const day = (now.getDay() + (h < 5 ? 6 : 0)) % 7;
+  const hh = h < 5 ? h + 24 : h;
+  return r.specials.filter((sp) => (sp.days || []).includes(day) && (sp.from == null || hh >= sp.from) && (sp.to == null || hh <= sp.to));
+}
+
+/** Small ranking nudge for a deal on something one of you actually wants tonight. Never overrides rules. */
+function specialBonus(ctx, r, values) {
+  const act = activeSpecials(r, ctx);
+  if (!act.length) return 0;
+  const wanted = act.some((sp) => (sp.foods || []).some((f) => PEOPLE.some((p) => values[p](f) >= 55)));
+  return wanted ? CONFIG.specialBonus : CONFIG.specialBonus / 5;
+}
+
 /** Stretch tier: some rules are loosened for this restaurant (see stretchThree). */
 const relaxed = (ctx, rid) => !!ctx.relax || (ctx.relaxedIds || []).includes(rid);
 
@@ -287,8 +310,9 @@ export function scoreRestaurant(r, ctx, opts = {}) {
     verification: picks.reduce((t, p) => t + (p.item.verification === 'dish' ? 1 : 0.6), 0) / 2,
   };
   const base = Object.entries(W).reduce((t, [k, w]) => t + w * parts[k], 0);
-  const score = base + vibeBonus(ctx, r, picks, plan) + historyBonus(ctx, r.id) + drinkBonus(ctx, r, plan);
-  return { r, id: r.id, score, parts, picks, share, miles, plan, fromFavorites: !!given && !opts.values, drinks: drinksOn(s, plan) ? drinkMatch(r, ctx) : null };
+  const specials = activeSpecials(r, ctx);
+  const score = base + vibeBonus(ctx, r, picks, plan) + historyBonus(ctx, r.id) + drinkBonus(ctx, r, plan) + specialBonus(ctx, r, values);
+  return { r, id: r.id, score, parts, picks, share, miles, plan, specials, fromFavorites: !!given && !opts.values, drinks: drinksOn(s, plan) ? drinkMatch(r, ctx) : null };
 }
 
 export function rankRestaurants(ctx, opts) {

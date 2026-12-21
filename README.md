@@ -29,6 +29,13 @@ A two-person dinner decider. Each person swipes on foods (or taps **idc. You Kno
 | Swipe gestures, tap buttons, keyboard; Undo; Back on every screen | ✅ Built |
 | Bottom tabs: Tonight · My food · Us · History (past picks with your feedback) | ✅ Built |
 | Looks: 70s warm (default), Poster, Luxury, Original. Tap **Aa** to switch; fonts self-hosted | ✅ Built |
+| Add to Home Screen (installable app, icon, notch-safe) | ✅ Built |
+| Use my location (search center from the phone's GPS) | ✅ Built |
+| Deal days / specials: a card for deal foods, small ranking boost, "Deal tonight" badge (demo deals) | ✅ Built |
+| 12-month menu rule: older menus count as category-only, 2+ years not used | ✅ Built (applies to real data) |
+| Different hours per weekday, closed days | ✅ Built |
+| Share the plan (text the pick + map link) | ✅ Built |
+| Real-data slot: `data/real/restaurants.json` → `tools/build_real_data.mjs` → app switches off demo data | ✅ Ready, no real data yet (see docs/REAL_DATA.md) |
 | Skip ("idc. You Know Me.") at the start and midway; hidden once every card is answered | ✅ Built |
 | Love/Like/Neutral/Dislike/Never; allergies stored separately; vegetarian | ✅ Built |
 | Personal and shared restaurant blocks (shared needs both partners) | ✅ Built |
@@ -41,10 +48,10 @@ A two-person dinner decider. Each person swipes on foods (or taps **idc. You Kno
 | Replacement (both approve, never repeats tonight's rejects) | ✅ Built |
 | Visit feedback and history-aware ranking | ✅ Built (basic) |
 | Sync between two tabs on one device | ✅ Built (localStorage) |
-| Accounts, partner linking, cross-device realtime sync | 🟡 Planned. Schema drafted in `supabase/schema.sql`, not deployed |
+| Accounts, partner linking, cross-device realtime sync | 🟡 Planned. Plan in docs/TWO_PHONES.md, schema in `supabase/schema.sql`, not deployed |
 | Server-enforced privacy (RLS) | 🟡 Drafted, not deployed or tested |
 | Real restaurant/menu data (licensed sources) | ⏳ Phase 3 |
-| Location search, "on my way home" pickup routing, live delivery coverage | ⏳ Planned |
+| Typed-address search, "on my way home" pickup routing, live delivery coverage | ⏳ Planned |
 
 **Privacy, honestly:** the UI never shows your partner's swipes or veto before the reveal. In Phase 1, though, all data lives in one browser's local storage, so anyone with developer tools could read it. Real enforcement needs the Phase 2 backend.
 

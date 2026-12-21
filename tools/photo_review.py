@@ -33,13 +33,15 @@ assert len(FOODS) > 50, f'parsed only {len(FOODS)} foods'
 BY_ID = {f: (n, p) for f, n, p in FOODS}
 
 QUERIES = {  # better search terms than the display name
-    'steak': ['grilled steak', 'steak dinner'], 'lamb': ['lamb chop', 'grilled lamb', 'lamb cutlets', 'roast lamb'],
+    'steak': ['grilled steak', 'steak dinner'], 'lamb': ['lamb chops', 'rack of lamb', 'grilled lamb chops', 'lamb cutlets', 'roast lamb'],
     'scallops': ['seared scallops', 'scallops dish'], 'philly': ['cheesesteak sandwich', 'philly cheesesteak'],
     'burrito': ['burrito', 'burrito cut'], 'burritobowl': ['burrito bowl', 'mexican rice bowl', 'taco bowl', 'chipotle bowl'],
     'friedfish': ['fried fish', 'fish and chips'], 'crabcakes': ['crab cakes', 'crab cake'],
-    'oysters': ['oysters on ice', 'oyster platter', 'oysters lemon', 'fresh oysters'], 'hibachi': ['hibachi steak', 'teppanyaki steak', 'japanese steakhouse grill', 'hibachi chicken'],
+    'oysters': ['oysters on ice', 'oyster platter', 'oysters lemon', 'fresh oysters'], 'hibachi': ['hibachi', 'teppanyaki', 'hibachi steak', 'teppanyaki grill food', 'hibachi fried rice', 'japanese steakhouse grill'],
     'pulledpork': ['pulled pork sandwich', 'pulled pork'], 'falafel': ['falafel', 'falafel plate'],
     'fajitas': ['fajitas', 'sizzling fajitas'],
+    'salad': ['garden salad', 'green salad bowl', 'chicken salad plate', 'fresh salad'],
+    'grainbowl': ['grain bowl', 'quinoa bowl', 'buddha bowl'],
 }
 UA = {'User-Agent': 'idc-photo-review/1.1 (GitHub Actions; github.com/BobLobLaw55/Idc-app)'}
 THUMB, CANDS = 220, 8

@@ -60,6 +60,13 @@ await check('Back from setup → vibes preserves my picks', async () => {
   await A.getByRole('button', { name: /Keep going/ }).click();
 });
 await A.getByRole('button', { name: '$25' }).click();
+await check('Use my location sets the search center from the phone', async () => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 29.7938, longitude: -82.496 });
+  await A.getByRole('button', { name: /Use my location/ }).click();
+  await A.waitForFunction(() => JSON.parse(localStorage.getItem('idc.v2.state')).session.settings.location.gps === true);
+  assert.match(await text(A), /Using your phone’s location/);
+});
 await shot(A, '03-setup');
 await A.getByRole('button', { name: /Lock in the plan/ }).click();
 
@@ -219,6 +226,7 @@ await check('Votes private + Test 9: different vetoes → third wins', async () 
   assert.ok(!/Why this one/i.test(rt));
   assert.match(await A.locator('a.maps').getAttribute('href'), /maps\.apple\.com|google\.com\/maps/);
   assert.ok(!/No starters|No alcohol/i.test(rt), 'missing extras are simply not mentioned');
+  assert.equal(await A.getByRole('button', { name: 'Share the plan' }).count(), 1);
   await shot(A, '08-result');
 });
 

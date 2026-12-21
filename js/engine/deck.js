@@ -2,7 +2,7 @@
 import { CONFIG } from '../config.js';
 import { FOODS, FOOD_BY_ID, UPSCALE } from '../data/foods.js';
 import { foodAllowed, prefOf, cravings, valueFn, itemAllowed } from './prefs.js';
-import { placeBlocker, bestFor } from './match.js';
+import { placeBlocker, bestFor, activeSpecials } from './match.js';
 import { rng, shuffle, weightedSample } from './rng.js';
 import { vibeFoodTags } from '../data/vibes.js';
 
@@ -83,6 +83,16 @@ export function buildDeck(ctx, me, { seed, size = CONFIG.deckSize, partnerMap = 
     const n = Math.round(size * CONFIG.partnerInfluence);
     const items = avail(pool.filter((f) => partnerMap.has(f.id)).map((f) => ({ id: f.id, w: partnerMap.get(f.id) * 0.6 ** rec(f.id) })));
     take(weightedSample(items, n, rand), 'partner');
+  }
+  // 1b) Deals tonight: a couple of cards for foods on special at places that fit my rules.
+  const deals = new Map();
+  for (const r of ctx.restaurants) {
+    if (placeBlocker(r, ctx, [me])) continue;
+    for (const sp of activeSpecials(r, ctx)) for (const f of sp.foods || []) deals.set(f, (deals.get(f) || 0) + 1);
+  }
+  if (deals.size) {
+    const items = avail(pool.filter((f) => deals.has(f.id) && prefOf(profile, f.id) !== 'dislike').map((f) => ({ id: f.id, w: deals.get(f.id) * PREF_MULT[prefOf(profile, f.id)] })));
+    take(weightedSample(items, CONFIG.specialDeckSlots, rand), 'special');
   }
   const rest = size - chosen.length;
   const nPersonal = Math.round(rest * CONFIG.deckMix.personal);

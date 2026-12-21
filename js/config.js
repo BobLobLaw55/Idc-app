@@ -15,5 +15,7 @@ export const CONFIG = {
   profileValueAfterSwipe: { love: 20, like: 12, neutral: 5, dislike: 1, never: -Infinity },
   qualifyThreshold: 30, // a person must have at least one dish scoring this high
   budgetSlack: 1.25, // restaurants above budget × slack are excluded
+  specialBonus: 0.05, // deal tonight on a food one of you wants (≈ one style bonus; never beats the rules)
+  specialDeckSlots: 2, // up to this many cards for foods on special tonight nearby
   verificationFactor: { dish: 1, category: 0.85, unverified: 0 },
 };

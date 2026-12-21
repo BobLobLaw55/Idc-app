@@ -8,6 +8,7 @@
 //   'category'   — evidence the place serves the category, but no reliable dish details
 //   'unverified' — inferred/outdated; NEVER used to qualify a match, shown only as "possible"
 // bar: which of beer / wine / cocktails the place serves (also fictional).
+// specials: fictional deal days, to exercise the "deal tonight" ranking and badges.
 
 export const DEMO_REGION = { name: 'Alachua, FL', lat: 29.7938, lng: -82.496, radius: 25 };
 export const DEMO_VERIFIED_ON = '2026-10-15 (demo)';
@@ -19,6 +20,7 @@ const R = [
   {
     id: 'r01', name: 'The Corner Grill', cuisine: 'American', atmosphere: ['casual'], price: 18,
     lat: 29.789, lng: -82.49, bar: 'beer wine', svc: 'dinein pickup delivery', deliveryRadius: 8, hours: [11, 22],
+    specials: [{ days: [4], text: 'Burger Thursday: $8 burgers (demo)', foods: ['burger', 'cheeseburger'] }],
     menu: [['Buffalo Wings (10)', 'wings', 14, 'd'], ['Bacon Cheeseburger', 'cheeseburger burger', 15, 'd'], ['8 oz Sirloin', 'steak', 22, 'd'], ['Club Sandwich', 'sandwich', 12, 'd'], ['Chicken Caesar Wrap', 'wrap salad', 12, 'd'], ['Loaded Cheese Fries', 'loadedfries', 9, 'd', 1], ['Chicken Tenders Basket', 'tenders', 13, 'd']],
   },
   {
@@ -29,6 +31,7 @@ const R = [
   {
     id: 'r03', name: 'The Saucy Chicken', cuisine: 'Chicken joint', atmosphere: ['quick', 'casual'], price: 14,
     lat: 29.802, lng: -82.512, bar: 'beer', svc: 'dinein pickup delivery', deliveryRadius: 10, hours: [10.5, 23],
+    specials: [{ days: [3], from: 16, to: 21, text: 'Wing Wednesday: half-price wings 4–9pm (demo)', foods: ['wings'] }],
     menu: [['Garlic Parm Wings', 'wings', 13, 'd'], ['Boneless Hot Honey Bites', 'wingsboneless', 12, 'd'], ['Nashville Hot Sandwich', 'chickensandwich sandwich', 11, 'd'], ['Tender Combo', 'tenders', 11, 'd'], ['Buffalo Wrap', 'wrap', 10, 'd'], ['Crispy Chicken Salad', 'salad', 12, 'd'], ['Southern Mac', 'macncheese', 6, 'd', 1]],
   },
   {
@@ -39,6 +42,7 @@ const R = [
   {
     id: 'r05', name: 'Taco After Dark', cuisine: 'Mexican', atmosphere: ['quick', 'casual'], price: 15,
     lat: 29.795, lng: -82.483, bar: 'beer cocktails', svc: 'dinein pickup delivery', deliveryRadius: 8, hours: [11, 25],
+    specials: [{ days: [2], text: 'Taco Tuesday: $2 tacos (demo)', foods: ['tacos'] }],
     menu: [['Carne Asada Tacos', 'tacos', 13, 'd'], ['Birria Tacos + Consomé', 'birria tacos', 15, 'd'], ['Baja Fish Tacos', 'fishtacos tacos', 14, 'd'], ['California Burrito', 'burrito', 13, 'd'], ['Veggie Burrito Bowl', 'burritobowl', 12, 'd', 1], ['Chicken Quesadilla', 'quesadilla', 11, 'd'], ['Loaded Nachos', 'nachos', 12, 'd', 1], ['Tex-Mex Burger', 'burger', 13, 'd']],
   },
   {
@@ -59,6 +63,7 @@ const R = [
   {
     id: 'r09', name: 'The Weekend Slice', cuisine: 'Pizzeria', atmosphere: ['quick', 'casual'], price: 14,
     lat: 29.786, lng: -82.505, bar: 'beer wine', svc: 'dinein pickup delivery', deliveryRadius: 9, hours: [11, 24],
+    specials: [{ days: [1], text: 'Pizza Monday: 2 for 1 pies (demo)', foods: ['pizza'] }],
     menu: [['Pepperoni Pizza', 'pizza', 15, 'd'], ['Veggie Supreme', 'pizza', 16, 'd', 1], ['Italian Grinder', 'sandwich', 11, 'd'], ['Crispy Wings', 'wings', 13, 'd'], ['Garlic Knot Calzone', 'calzone', 12, 'd', 1], ['Greek Salad', 'salad', 10, 'd', 1]],
   },
   {
@@ -138,7 +143,9 @@ const R = [
   },
 ];
 
-export const RESTAURANTS = R.map((r) => ({
+import { REAL_RESTAURANTS } from './real-restaurants.js';
+
+const DEMO_RESTAURANTS = R.map((r) => ({
   id: r.id,
   name: r.name,
   demo: true,
@@ -153,6 +160,8 @@ export const RESTAURANTS = R.map((r) => ({
   hours: r.hours, // same daily hours; close > 24 means after midnight
   weekHours: r.weekHours || null, // optional Sun..Sat [open, close] or null = closed that day (real data)
   verifiedOn: DEMO_VERIFIED_ON,
+  specials: r.specials || [], // deal days: [{ days:[0-6], from?, to?, text, foods:[ids] }]
+  menuDate: r.menuDate || null, // real data: ISO date the menu was last checked at its source (12-month rule)
   source: 'Fictional demonstration data',
   menu: r.menu.map(([name, foods, price, v, veg], i) => ({
     id: `${r.id}-m${i + 1}`,
@@ -163,5 +172,9 @@ export const RESTAURANTS = R.map((r) => ({
     veg: !!veg,
   })),
 }));
+
+// Real data, when there is any, replaces the demo list entirely (never a mix of real and fictional).
+export const USING_REAL_DATA = REAL_RESTAURANTS.length > 0;
+export const RESTAURANTS = USING_REAL_DATA ? REAL_RESTAURANTS.map((r) => ({ demo: false, bar: [], specials: [], deliveryRadius: 0, ...r })) : DEMO_RESTAURANTS;
 
 export const RESTAURANT_BY_ID = Object.fromEntries(RESTAURANTS.map((r) => [r.id, r]));
