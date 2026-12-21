@@ -265,7 +265,7 @@ await check('Bottom tabs: History lists tonight’s pick, Tonight returns to the
   assert.match(await text(A), /Where you’ve ended up/);
   assert.equal(await A.locator('.tab[aria-current="page"]').innerText(), 'History');
   await A.getByRole('button', { name: 'Tonight', exact: true }).click();
-  assert.match(await text(A), /Tonight you’re going to|TONIGHT YOU’RE GOING TO/i);
+  await A.getByText(/Tonight you’re going to/i).first().waitFor({ timeout: 5000 });
 });
 
 await check('Shared block requires both partners', async () => {

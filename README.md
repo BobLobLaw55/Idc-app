@@ -28,7 +28,7 @@ A two-person dinner decider. Each person swipes on foods (or taps **idc. You Kno
 | Partner-aware cards (~30%), applied privately | ✅ Built |
 | Swipe gestures, tap buttons, keyboard; Undo; Back on every screen | ✅ Built |
 | Bottom tabs: Tonight · My food · Us · History (past picks with your feedback) | ✅ Built |
-| Looks: 70s warm (default), Poster, Luxury, Original. Tap **Aa** to switch; fonts self-hosted | ✅ Built |
+| Looks: Poster blue (default), 70s warm, Luxury, Original. Tap **Aa** to switch; fonts self-hosted | ✅ Built |
 | Add to Home Screen (installable app, icon, notch-safe) | ✅ Built |
 | Use my location (search center from the phone's GPS) | ✅ Built |
 | Deal days / specials: a card for deal foods, small ranking boost, "Deal tonight" badge (demo deals) | ✅ Built |

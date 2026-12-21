@@ -95,11 +95,11 @@ function backTarget() {
 }
 
 // ───────────────────────── styles (look only; logic untouched)
-const STYLES = ['seventies', 'poster', 'luxury', 'original'];
+const STYLES = ['poster', 'seventies', 'luxury', 'original'];
 const STYLE_NAMES = { original: 'Original', luxury: 'Luxury', poster: 'Poster', seventies: '70s warm' };
 const STYLE_THEME_COLOR = { original: '#121016', luxury: '#ffffff', poster: '#5bb8ff', seventies: '#3a2213' };
 function curStyle() { const t = document.documentElement.dataset.style; return STYLES.includes(t) ? t : 'original'; }
-// 70s warm is the default look; Aa still cycles the others.
+// Poster blue is the default look; Aa still cycles the others.
 function applyStyle(t) {
   if (t === 'original') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = t;
   try { localStorage.setItem('idc.style', t); } catch { /* not saved */ }
