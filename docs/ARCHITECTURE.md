@@ -60,7 +60,7 @@ Each person makes **one** private move on The Final Three: **Eliminate** one pla
 
 ## Photos
 Food cards show a **representative** photo of the category (never claimed to be a specific restaurant's dish).
-- Most are Unsplash photos (Unsplash License), hotlinked.
+- Most are Unsplash photos (Unsplash License), now **self-hosted** in `img/food/` (downloaded by the `mirror-photos` workflow, resized to 720 px wide) so the app never depends on Unsplash at runtime. Provenance for every photo is in `img/food/CREDITS.json`.
 - Ones that previously showed the wrong food were replaced with **CC0 / public-domain** photos found via Openverse, visually checked, and **self-hosted** in `img/food/` (`photo: 'local:<file>'`). Provenance is in `img/food/CREDITS.json`.
 - Foods with no verified photo yet (`photo: ''` — currently lamb chops and hibachi) show the designed text card instead of a wrong photo.
 
