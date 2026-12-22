@@ -1,0 +1,42 @@
+name: pull-places
+# Downloads restaurants from Overture Maps (open data) for each area in tools/areas.json
+# and pushes the raw lists to the `places-data` branch. Nothing here needs a key.
+on:
+  workflow_dispatch:
+    inputs:
+      areas:
+        description: "Comma-separated area ids (blank = all in tools/areas.json)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install DuckDB
+        run: pip install duckdb==1.1.3
+      - name: Find latest Overture release
+        id: rel
+        run: |
+          REL=$(aws s3 ls s3://overturemaps-us-west-2/release/ --no-sign-request | awk '{print $2}' | tr -d / | sort | tail -1)
+          echo "Latest release: $REL"
+          echo "rel=$REL" >> "$GITHUB_OUTPUT"
+      - name: Pull places
+        env:
+          REL: ${{ steps.rel.outputs.rel }}
+          AREAS: ${{ inputs.areas }}
+        run: python tools/pull_overture.py
+      - name: Push to places-data branch
+        run: |
+          mkdir -p /tmp/out && cp -r data/places /tmp/out/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin places-data || true
+          if git rev-parse --verify origin/places-data >/dev/null 2>&1; then git checkout -B places-data origin/places-data; else git checkout --orphan places-data && git rm -rf . >/dev/null; fi
+          mkdir -p data && rm -rf data/places && cp -r /tmp/out/places data/
+          git add data/places
+          git commit -m "Overture places ${{ steps.rel.outputs.rel }}" || echo "nothing new"
+          git push origin places-data

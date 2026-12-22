@@ -1,0 +1,6 @@
+{
+  "gainesville": { "name": "Gainesville & Alachua, FL", "bbox": [-82.65, 29.45, -82.05, 29.95], "center": [29.6516, -82.3248] },
+  "ocala": { "name": "Ocala, FL", "bbox": [-82.35, 28.95, -81.95, 29.35], "center": [29.1872, -82.1401] },
+  "jacksonville": { "name": "Jacksonville, FL", "bbox": [-81.95, 30.05, -81.35, 30.6], "center": [30.3322, -81.6557] },
+  "rochester": { "name": "Rochester, NY", "bbox": [-77.85, 42.95, -77.35, 43.3], "center": [43.1566, -77.6088] }
+}
