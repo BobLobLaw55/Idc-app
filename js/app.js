@@ -207,16 +207,28 @@ screens.seat = () => {
   </div>`;
 };
 
+/** Line icons for the six styles + drinks (24px grid, drawn with currentColor). */
+const VIBE_ICONS = {
+  fancy: '<path d="M8 3h8l-1 6a3 3 0 0 1-6 0z"/><path d="M12 12v8M8.5 20h7"/>',
+  casual: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+  quick: '<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>',
+  healthy: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M12 11c0-3 1.5-5.5 4.5-6.5M12 11c-.5-2.5-2-4-4.5-4.5"/>',
+  pickup: '<path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M5 12h14"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/>',
+  delivery: '<path d="M4 18v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6"/><path d="M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M4 15h16M5 18v2M19 18v2"/>',
+  lube: '<path d="M5 4h14l-7 8z"/><path d="M12 12v8M8.5 20h7M15 4l2-2"/>',
+};
+const vibeIcon = (id) => `<svg class="vicon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VIBE_ICONS[id] || ''}</svg>`;
+
 screens.vibes = () => {
   const s = ses();
   const sel = myVibes();
   const picked = s ? others().filter((p) => (s.vibes[p] || []).length) : [];
   return `<div class="hero-logo">idc<span>.</span></div><p class="tagline">You pick the food. We pick the place.</p>
   ${title('Tonight', 'What are you up for?', 'Pick everything you’d be happy with — dressed up, sweatpants, in-and-out. They don’t have to make sense together.')}
-  <div class="choices" role="group" aria-label="What you’re up for">
-    ${VIBES.map((v) => `<button type="button" class="choice" data-act="vibe" data-arg="${v.id}" aria-pressed="${sel.includes(v.id)}"><strong>${esc(v.name)}</strong><span>${esc(v.line)}</span></button>`).join('')}
+  <div class="choices vibe-grid" role="group" aria-label="What you’re up for">
+    ${VIBES.map((v) => `<button type="button" class="choice vibe" data-act="vibe" data-arg="${v.id}" aria-pressed="${sel.includes(v.id)}" title="${esc(v.line)}">${vibeIcon(v.id)}<strong>${esc(v.name)}</strong><span class="sr-only">${esc(v.line)}</span></button>`).join('')}
   </div>
-  <button type="button" class="choice lube" data-act="lube" aria-pressed="${myLube()}"><strong>With lube 🍸</strong><span>The liquid kind, you animal. If we sit down somewhere, it has to have a bar.</span></button>
+  <button type="button" class="choice vibe lube" data-act="lube" aria-pressed="${myLube()}">${vibeIcon('lube')}<strong>With lube</strong><span class="lube-line">The liquid kind. If we sit down, it needs a bar.</span></button>
   <p class="small muted" style="margin-top:12px">🔒 ${isGroup() ? 'Everyone picks their own' : s ? `${nameOf(others()[0])} ${picked.length ? 'already picked' : 'picks'} their own` : 'Your partner picks their own'} — privately. We only choose places that fit something you <i>${allOf()}</i> picked.</p>
   <div style="margin-top:12px">${btn(sel.length ? 'Keep going →' : 'Pick at least one', 'vibes-next', { cls: 'wide big', dis: !sel.length })}</div>`;
 };

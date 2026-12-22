@@ -416,3 +416,19 @@ body:has(.tabbar) .toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px))
 .card .card-icon.fave.on { color: #e0245e; }
 .card.top .badge { left: 50%; transform: translateX(-50%); top: 20px; white-space: nowrap; }
 .iconbtn.never-row[aria-pressed='true'] { color: #b3261e; }
+
+/* "What are you up for?" — icon tiles, two across, name only (the joke is the tooltip / screen-reader text) */
+.vibe-grid, .vibe-grid.choices { grid-template-columns: 1fr 1fr; }
+.choice.vibe { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; min-height: 108px; padding: 14px 8px; }
+.choice.vibe strong { padding-right: 0; font-size: 15px; line-height: 1.15; }
+.choice.vibe .vicon { color: var(--accent); }
+.choice.vibe[aria-pressed='true']::after { top: 8px; right: 10px; }
+.choice.vibe.lube { flex-direction: row; justify-content: flex-start; text-align: left; min-height: 0; gap: 12px; padding: 12px 14px; }
+.choice.vibe.lube .lube-line { font-size: 12.5px; color: var(--muted); }
+.choice.vibe.lube strong { white-space: nowrap; }
+[data-style='poster'] .choice.vibe { box-shadow: 4px 4px 0 #000; border: 2.5px solid #000; padding: 14px 8px; }
+[data-style='poster'] .choice.vibe.lube { padding: 12px 14px; }
+[data-style='poster'] .choice.vibe .vicon { color: #1a2eb8; }
+[data-style='poster'] .choice.vibe[aria-pressed='true'] { background: #1a2eb8; color: #fff; border: 2.5px solid #000; }
+[data-style='poster'] .choice.vibe[aria-pressed='true'] .vicon { color: #ffe14d; }
+[data-style='poster'] .choice.vibe[aria-pressed='true'] .lube-line { color: #e6ebff; }
