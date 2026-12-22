@@ -3,7 +3,7 @@
 //   AREA=gainesville LIMIT=150 node tools/read_menus.mjs <raw places json> <out json>
 // Without ANTHROPIC_API_KEY it only fetches the sites and reports how many have a readable menu
 // (a dry run). Never invents dishes: anything not on the page is left out.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { FOODS } from '../js/data/foods.js';
 
 const [inFile, outFile] = process.argv.slice(2);
@@ -11,8 +11,7 @@ const LIMIT = Number(process.env.LIMIT || 150);
 const KEY = process.env.ANTHROPIC_API_KEY || '';
 const MODEL = process.env.MODEL || 'claude-haiku-5-5';
 const raw = JSON.parse(readFileSync(inFile));
-const prev = existsSync(outFile) ? JSON.parse(readFileSync(outFile)) : { menus: {} };
-const center = raw.places.length ? raw.places[0] : null;
+const prev = (() => { try { return JSON.parse(readFileSync(outFile)); } catch { return { menus: {} }; } })(); // first run: none yet
 
 const UA = 'Mozilla/5.0 (compatible; idc-menu-reader/1.0; +https://bobloblaw55.github.io/Idc-app/)';
 async function get(url, ms = 12000) {

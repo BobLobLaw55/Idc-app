@@ -18,6 +18,8 @@ permissions:
 jobs:
   read:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -36,9 +38,7 @@ jobs:
           LIMIT: ${{ inputs.limit }}
         run: node tools/read_menus.mjs /tmp/in/places.json /tmp/in/menus.json
       - name: Save to places-data
-        if: ${{ env.HAS_KEY == 'true' }}
-        env:
-          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        if: env.HAS_KEY == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
