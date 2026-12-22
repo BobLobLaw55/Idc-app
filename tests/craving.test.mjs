@@ -56,3 +56,14 @@ test('Final Three spreads across cuisines when it can', async () => {
   assert.deepEqual(spreadCuisines(['a', 'b', 'c', 'd', 'e'], { restaurants }), ['a', 'd', 'e']);
   assert.deepEqual(spreadCuisines(['a', 'b', 'c'], { restaurants }), ['a', 'b', 'c'], 'fills with same cuisine if nothing else fits');
 });
+
+test('Hours read from a website: parsed, or ignored if anything looks off', async () => {
+  const { weekHoursOf } = await import('../js/data/restaurants.js');
+  const w = weekHoursOf({ Sun: 'closed', Mon: '11:00-22:00', Tue: '11-22', Wed: '11:00-22:00', Thu: '11:00-22:00', Fri: '11:00-01:00', Sat: '10:30-01:00' });
+  assert.equal(w[0], null);
+  assert.deepEqual(w[1], [11, 22]);
+  assert.deepEqual(w[5], [11, 25]);
+  assert.deepEqual(w[6], [10.5, 25]);
+  assert.equal(weekHoursOf({ Mon: 'call us' }), null);
+  assert.equal(weekHoursOf(null), null);
+});

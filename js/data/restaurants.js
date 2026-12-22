@@ -146,6 +146,7 @@ const R = [
 import { REAL_RESTAURANTS } from './real-restaurants.js';
 import { PLACES, AREAS, PLACES_DATE } from './real-places.js';
 import { CUISINES } from './cuisines.js';
+import { REAL_MENUS } from './real-menus.js';
 import { FOOD_BY_ID } from './foods.js';
 
 const DEMO_RESTAURANTS = R.map((r) => ({
@@ -178,9 +179,29 @@ const DEMO_RESTAURANTS = R.map((r) => ({
 
 // Real places from open map data (Overture). Until a place's menu is read, it gets its cuisine's
 // TYPICAL dishes (verification 'category'), and hours/price/delivery are marked unchecked.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const hr = (t) => { const [h, m = '0'] = String(t).split(':'); return Number(h) + Number(m) / 60; };
+/** {Sun:'11:00-22:00', Mon:'closed'} → [Sun..Sat] of [open, close] | null. Null if anything is unreadable. */
+export function weekHoursOf(h) {
+  if (!h) return null;
+  try {
+    const w = DAYS.map((d) => {
+      const v = h[d];
+      if (v == null || /closed/i.test(v)) return null;
+      const m = String(v).match(/^(\d{1,2}(?::\d{2})?)\s*-\s*(\d{1,2}(?::\d{2})?)$/);
+      if (!m) throw new Error('bad');
+      const o = hr(m[1]); let c2 = hr(m[2]); if (c2 <= o) c2 += 24;
+      return [o, c2];
+    });
+    return w.some(Boolean) ? w : null;
+  } catch { return null; }
+}
+
 function expandPlace([oid, name, c, lat, lng, flags, city, area]) {
   const cu = CUISINES[c];
   const id = `o_${oid}`;
+  const read = REAL_MENUS[oid];
+  if (read) return expandRead(oid, name, c, lat, lng, flags, city, area, read);
   const bar = flags & 1 ? ['beer', 'cocktails'] : cu.bar || [];
   const truck = !!(flags & 4);
   return {
@@ -192,6 +213,26 @@ function expandPlace([oid, name, c, lat, lng, flags, city, area]) {
     menuDate: null, menuTypical: true, specials: [], verifiedOn: PLACES_DATE,
     source: 'Overture Maps Foundation (open map data)',
     menu: cu.foods.map((f, j) => ({ id: `${id}-m${j + 1}`, name: null, foods: [f], price: null, verification: 'category', typical: true, veg: !!FOOD_BY_ID[f]?.veg })),
+  };
+}
+
+/** A place whose menu we read from its own website: real dishes, real date, hours if the site lists them. */
+function expandRead(oid, name, c, lat, lng, flags, city, area, read) {
+  const cu = CUISINES[c];
+  const id = `o_${oid}`;
+  const truck = !!(flags & 4);
+  const weekHours = weekHoursOf(read.h);
+  const prices = read.m.map((x) => x[2]).filter((p) => Number.isFinite(p) && p > 4 && p < 80).sort((a, b) => a - b);
+  const bar = read.b?.length ? read.b : flags & 1 ? ['beer', 'cocktails'] : [];
+  return {
+    id, overtureId: oid, name, demo: false, cuisine: cu.label, cuisineKey: c, city, area,
+    atmosphere: flags & 2 ? ['quick', 'casual'] : cu.atmosphere,
+    price: prices.length ? Math.round(prices[Math.floor(prices.length / 2)] * 1.25) : cu.price, priceEstimated: !prices.length,
+    lat, lng, bar, barUnknown: !bar.length,
+    services: { dinein: !truck, pickup: true, delivery: read.v !== false && !truck }, deliveryRadius: 6, deliveryUnknown: read.v !== true,
+    hours: null, weekHours, hoursUnknown: !weekHours,
+    menuDate: read.d, menuTypical: false, specials: [], verifiedOn: read.d, source: read.s,
+    menu: read.m.map(([n, foods, price], j) => ({ id: `${id}-m${j + 1}`, name: n, foods: foods.split(' '), price: Number.isFinite(price) ? price : null, verification: 'dish', veg: foods.split(' ').every((f) => !!FOOD_BY_ID[f]?.veg) })),
   };
 }
 
