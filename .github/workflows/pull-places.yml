@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install DuckDB
-        run: pip install --only-binary=:all: duckdb
+        run: "pip install --only-binary=:all: duckdb"
       - name: Find latest Overture release
         id: rel
         run: |
