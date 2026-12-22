@@ -12,7 +12,7 @@ export const VIBES = [
   { id: 'casual', name: 'Just Us, No Fuss', line: 'Real pants optional. Holding hands mandatory.', fulfillment: ['dinein', 'pickup', 'delivery'], foodTags: ['casual'] },
   { id: 'quick', name: 'A Quickie', line: 'In, out, satisfied. We’re talking about food. Mostly.', fulfillment: ['dinein', 'pickup'], foodTags: ['grab'] },
   { id: 'healthy', name: 'Hot & Healthy', line: 'Clean eating. We have plans later.', fulfillment: ['dinein', 'pickup', 'delivery'], foodTags: ['healthy'] },
-  { id: 'pickup', name: 'I’ll Pick It Up Tho', line: 'Text me your order. I’m on my way.', fulfillment: ['pickup'], foodTags: ['grab', 'couch'] },
+  { id: 'pickup', name: 'Pick Up', line: 'Text me your order. I’m on my way.', fulfillment: ['pickup'], foodTags: ['grab', 'couch'] },
   { id: 'delivery', name: 'Stay In, Babe', line: 'Sweatpants on. The doorbell is the only thing interrupting us tonight.', fulfillment: ['delivery'], foodTags: ['deliver', 'couch'] },
 ];
 
