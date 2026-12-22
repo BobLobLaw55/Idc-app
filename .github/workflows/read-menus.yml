@@ -1,0 +1,47 @@
+name: read-menus
+# Reads menus from restaurant websites for one area and stores them on the `places-data` branch.
+# Needs the ANTHROPIC_API_KEY repository secret; without it, does a dry run that only counts
+# how many places have a readable menu.
+on:
+  workflow_dispatch:
+    inputs:
+      area:
+        description: "Area id from tools/areas.json"
+        required: true
+        default: "gainesville"
+      limit:
+        description: "Max new places to read this run"
+        required: false
+        default: "150"
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get places + earlier menus
+        run: |
+          git fetch origin places-data
+          mkdir -p /tmp/in
+          git show origin/places-data:data/places/${{ inputs.area }}.json > /tmp/in/places.json
+          git show origin/places-data:data/menus/${{ inputs.area }}.json > /tmp/in/menus.json 2>/dev/null || true
+      - name: Read menus
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIMIT: ${{ inputs.limit }}
+        run: node tools/read_menus.mjs /tmp/in/places.json /tmp/in/menus.json
+      - name: Save to places-data
+        if: ${{ env.HAS_KEY == 'true' }}
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B places-data origin/places-data
+          mkdir -p data/menus && cp /tmp/in/menus.json data/menus/${{ inputs.area }}.json
+          git add data/menus && (git commit -m "Menus: ${{ inputs.area }}" || true) && git push origin places-data
