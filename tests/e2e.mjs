@@ -157,7 +157,7 @@ await check('Add as fave: saves the food as Love without answering the card', as
   assert.equal(s.profiles.A.prefs[id], 'love');
   assert.equal(s.session.rounds.A.pos, before, 'card not answered');
   assert.equal(await A.locator('.card.top .name').innerText(), name);
-  assert.match(await A.locator('.card.top .fave').innerText(), /Fave/);
+  assert.equal(await A.locator('.card.top .fave').getAttribute('aria-pressed'), 'true');
   await A.locator('.card.top .fave').click(); // undo the fave
   s = await state(A);
   assert.equal(s.profiles.A.prefs[id], undefined);
