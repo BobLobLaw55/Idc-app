@@ -3,7 +3,7 @@ import * as S from './session.js';
 import { ctxOf, membersOf, cravingsLeft, MAX_CRAVINGS, localDay, mealDate } from './session.js';
 import { VIBES, METHOD_LABEL, vibeNames } from './data/vibes.js';
 import { FOODS, FOOD_BY_ID, GROUPS, ALLERGENS, photoUrl, foodName } from './data/foods.js';
-import { RESTAURANTS, RESTAURANT_BY_ID, DEMO_REGION, USING_REAL_DATA } from './data/restaurants.js';
+import { RESTAURANTS, RESTAURANT_BY_ID, DEMO_REGION, USING_REAL_DATA, REAL_AREAS } from './data/restaurants.js';
 import { scoreRestaurant, pickLabel, distanceMiles, DRINKS, personalMatches, appetizerOptions, drinkMatch, stretchIssues, hoursOn, mealHour, activeSpecials } from './engine/match.js';
 import { prefOf } from './engine/prefs.js';
 /** Only Fave and Never are offered. Old Like/Dislike values still show (and still work) until changed. */
@@ -249,8 +249,15 @@ function setupControls(st, editable) {
   <label class="field" for="radius">Search radius</label>
   <select id="radius" data-change="radius" ${dis}>${[5, 10, 15, 25, 40].map((r) => `<option value="${r}" ${st.radius === r ? 'selected' : ''}>${r} miles</option>`).join('')}</select>
   <label class="field" for="loc">Searching around</label>
-  <div class="row"><input id="loc" type="text" data-change="loc" ${dis} value="${esc(st.location.name)}" style="flex:1">${btn(ui.locating ? 'Finding you…' : '📍 Use my location', 'locate', { cls: 'small secondary' })}</div>
+  ${USING_REAL_DATA
+    ? `<div class="row"><select id="loc" data-change="area" ${dis} style="flex:1">${st.location.gps ? '<option value="" selected>My location</option>' : ''}${Object.entries(REAL_AREAS).map(([id, a]) => `<option value="${id}" ${!st.location.gps && st.location.name === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>${btn(ui.locating ? 'Finding you…' : '📍 Use my location', 'locate', { cls: 'small secondary' })}</div>`
+    : `<div class="row"><input id="loc" type="text" data-change="loc" ${dis} value="${esc(st.location.name)}" style="flex:1">${btn(ui.locating ? 'Finding you…' : '📍 Use my location', 'locate', { cls: 'small secondary' })}</div>`}
   ${(() => {
+    if (USING_REAL_DATA) {
+      const near = Math.min(...Object.values(REAL_AREAS).map((a) => distanceMiles(st.location, a)));
+      if (near > 35) return `<p class="notice warn">No restaurants loaded near you yet. So far we cover ${esc(Object.values(REAL_AREAS).map((a) => a.name).join(', '))}. More areas are coming.</p>`;
+      return `<p class="hint">${st.location.gps ? 'Using your phone’s location. ' : ''}Real places from open map data. Until we read a place’s menu, we match on its kind of food. Hours aren’t checked yet, so confirm before you go.</p>`;
+    }
     const away = distanceMiles(st.location, DEMO_REGION);
     if (st.location.gps && away > 30) return `<p class="notice warn">You’re about ${Math.round(away)} miles from Alachua, FL. The restaurants loaded so far are all around Alachua, so you’ll mostly get stretch picks here.</p>`;
     return st.location.gps ? '<p class="hint">Using your phone’s location. Distances are measured from here.</p>' : '<p class="hint">Typing a town name doesn’t move the search yet; use your location for real distances. Restaurants loaded so far cover ~25 miles around Alachua, FL.</p>';
@@ -392,7 +399,7 @@ function venueFacts(r, scored) {
   const st = ses().settings;
   const miles = scored ? scored.miles : distanceMiles(st.location, r);
   const plan = scored?.plan ? `<span class="pill plan">Plan: ${METHOD_LABEL[scored.plan.method]}</span>` : '';
-  return `<div class="facts">${plan}<span class="pill">${esc(r.cuisine)}</span><span class="pill">${miles.toFixed(1)} mi</span><span class="pill">~$${r.price}/person</span><span class="pill">${(() => { const t = hoursToday(r); return t ? `${fmtHour(t[0])}–${fmtHour(t[1])}` : 'Closed today'; })()}</span><span class="pill">${['dinein', 'pickup', 'delivery'].filter((k) => r.services[k]).map((k) => METHOD_LABEL[k]).join(' · ')}</span></div>${dealHtml(r, scored)}`;
+  return `<div class="facts">${plan}<span class="pill">${esc(r.cuisine)}</span><span class="pill">${miles.toFixed(1)} mi</span><span class="pill">~$${r.price}/person${r.priceEstimated ? ' (est.)' : ''}</span><span class="pill">${r.hoursUnknown ? 'Hours not checked' : (() => { const t = hoursToday(r); return t ? `${fmtHour(t[0])}–${fmtHour(t[1])}` : 'Closed today'; })()}</span><span class="pill">${['dinein', 'pickup', 'delivery'].filter((k) => r.services[k] && !(k === 'delivery' && r.deliveryUnknown)).map((k) => METHOD_LABEL[k]).join(' · ')}${r.deliveryUnknown && r.services.delivery ? ' · delivery? check the app' : ''}</span></div>${dealHtml(r, scored)}`;
 }
 
 function dealHtml(r, scored) {
@@ -555,9 +562,9 @@ function issuesHtml(id) {
 
 /** Open the place in Apple Maps on Apple devices, Google Maps elsewhere. */
 function mapsUrl(r) {
-  const q = encodeURIComponent(r.name);
+  const q = encodeURIComponent(r.city ? `${r.name}, ${r.city}` : r.name);
   const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
-  return apple ? `https://maps.apple.com/?q=${q}&ll=${r.lat},${r.lng}` : `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`;
+  return apple ? `https://maps.apple.com/?q=${q}&ll=${r.lat},${r.lng}` : (r.demo ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : `https://www.google.com/maps/search/?api=1&query=${q}`);
 }
 
 /** Final screen: what each of you picked that this place has. */
@@ -603,15 +610,16 @@ screens.details = (rid) => {
   const prof = state.profiles[me];
   const pend = state.group.pendingExclusions[rid];
   const fresh = freshnessOf(r);
-  const vb = r.demo ? { dish: 'Demo dish', category: 'Demo category', unverified: 'Unverified, not used' }
+  const vb = r.menuTypical ? { dish: 'Typical', category: 'Typical, not their menu', unverified: 'Not used' }
+    : r.demo ? { dish: 'Demo dish', category: 'Demo category', unverified: 'Unverified, not used' }
     : fresh === 'stale' ? { dish: 'Old menu: category only', category: 'Category only', unverified: 'Unverified, not used' }
     : fresh === 'expired' ? { dish: 'Menu too old, not used', category: 'Menu too old, not used', unverified: 'Unverified, not used' }
     : { dish: 'Verified dish', category: 'Category only', unverified: 'Unverified, not used' };
   return `${title(esc(r.cuisine), esc(r.name), `${r.atmosphere.join(' · ')}${r.demo ? ' · fictional demo restaurant' : ''}`)}
   ${venueFacts(r, sc)}${fitsPrivate(sc)}${mineHtml(rid, sc)}${drinksPrivate(sc)}
-  <div class="panel"><h2>Menu${r.demo ? ' (demo)' : ''}</h2>${r.menu.map((m) => `<div class="pref-row"><span>${esc(m.name || foodName(m.foods[0]))}${m.price ? ` · $${m.price}` : ''}</span><span class="pill">${vb[m.verification]}</span></div>`).join('')}
-    <p class="hint">Source: ${esc(r.source)} · ${r.demo ? `demo data dated ${esc(r.verifiedOn)} · not a real restaurant, so nothing here is verified.` : `menu last checked ${esc(r.menuDate || 'unknown')}${fresh === 'stale' ? ' · over 12 months old, so dishes count as categories only' : fresh === 'expired' ? ' · over 2 years old, so it isn’t used for matches' : ''}`}</p></div>
-  <div class="panel small"><b>Drinks${r.demo ? ' (demo)' : ''}:</b> ${r.bar.length ? r.bar.map(cap).join(' · ') : 'No alcohol served'}</div>
+  <div class="panel"><h2>${r.menuTypical ? `Typical ${esc(r.cuisine)} dishes` : `Menu${r.demo ? ' (demo)' : ''}`}</h2>${r.menu.map((m) => `<div class="pref-row"><span>${esc(m.name || foodName(m.foods[0]))}${m.price ? ` · $${m.price}` : ''}</span><span class="pill">${vb[m.verification]}</span></div>`).join('')}
+    <p class="hint">${r.menuTypical ? `We haven’t read this place’s menu yet, so we match on what ${esc(r.cuisine)} places usually serve. Place listing from open map data, ${esc(r.verifiedOn)}.` : `Source: ${esc(r.source)} · ${r.demo ? `demo data dated ${esc(r.verifiedOn)} · not a real restaurant, so nothing here is verified.` : `menu last checked ${esc(r.menuDate || 'unknown')}${fresh === 'stale' ? ' · over 12 months old, so dishes count as categories only' : fresh === 'expired' ? ' · over 2 years old, so it isn’t used for matches' : ''}`}`}</p></div>
+  <div class="panel small"><b>Drinks${r.demo ? ' (demo)' : ''}:</b> ${r.bar.length ? r.bar.map(cap).join(' · ') + (r.priceEstimated ? ' (likely, not checked)' : '') : r.barUnknown ? 'Not checked yet' : 'No alcohol served'}</div>
   <div class="notice warn">Allergies? Menu matches are not allergy guarantees. Always confirm with the restaurant.</div>
   <div class="panel stack"><h2>Your relationship with this place</h2>
     <label class="check"><input type="checkbox" data-change="fav" data-arg="${rid}" ${prof.favoriteRestaurants.includes(rid) ? 'checked' : ''}> Favorite</label>
@@ -667,7 +675,9 @@ screens.myfood = () => {
   return `${title('My food', nameOf(me) === 'You' ? 'Your food' : `${nameOf(me)}’s food`, `Private to you. ${isGroup() ? 'Nobody else' : 'Your partner never'} sees it, only the restaurants you ${allOf()} match on.`)}
   <div class="panel">
     <label class="field" for="pname">Display name</label><input id="pname" type="text" maxlength="24" data-change="pname" value="${esc(p.name)}">
-    <label class="field" for="home">Home area</label><input id="home" type="text" data-change="home" value="${esc(p.home)}">
+    <label class="field" for="home">Home area</label>${USING_REAL_DATA
+      ? `<select id="home" data-change="home">${Object.values(REAL_AREAS).map((a) => `<option ${p.home === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}${Object.values(REAL_AREAS).some((a) => a.name === p.home) ? '' : `<option selected value="${esc(p.home)}">${esc(p.home)} (not loaded yet)</option>`}</select>`
+      : `<input id="home" type="text" data-change="home" value="${esc(p.home)}">`}
     <div class="row"><div style="flex:1"><label class="field" for="prad">Default radius</label><select id="prad" data-change="pradius">${[5, 10, 15, 25, 40].map((r) => `<option ${p.radius === r ? 'selected' : ''} value="${r}">${r} mi</option>`).join('')}</select></div>
     <div style="flex:1"><label class="field" for="pbud">Default budget</label><select id="pbud" data-change="pbudget">${[15, 25, 40, 0].map((b) => `<option ${(p.budget || 0) === b ? 'selected' : ''} value="${b}">${b ? '$' + b : 'No limit'}</option>`).join('')}</select></div></div>
     <label class="field" for="diet">Dietary requirement</label><select id="diet" data-change="diet"><option value="none" ${p.diet !== 'vegetarian' ? 'selected' : ''}>None</option><option value="vegetarian" ${p.diet === 'vegetarian' ? 'selected' : ''}>Vegetarian</option></select>
@@ -681,6 +691,20 @@ screens.myfood = () => {
   </div>`;
 };
 
+const DEMO_FAV_LIST = (p) => `<details class="group"><summary>Favorites & personal blocks</summary>${RESTAURANTS.map((r) => `<div class="pref-row"><span>${esc(r.name)}</span><span class="row"><label class="check small"><input type="checkbox" data-change="fav" data-arg="${r.id}" ${p.favoriteRestaurants.includes(r.id) ? 'checked' : ''}> Fav</label><label class="check small"><input type="checkbox" data-change="exclude" data-arg="${r.id}" ${p.excludedRestaurants.includes(r.id) ? 'checked' : ''}> Block</label></span></div>`).join('')}</details>`;
+
+/** Real data: search instead of listing thousands of places. Shows your faves and blocks when empty. */
+function placeSearch(p, g) {
+  const q = (ui.placeQuery || '').trim().toLowerCase();
+  const home = Object.values(REAL_AREAS).find((a) => a.name === p.home) || ses()?.settings?.location || DEMO_REGION;
+  const mine = new Set([...p.favoriteRestaurants, ...p.excludedRestaurants]);
+  const list = (q ? RESTAURANTS.filter((r) => r.name.toLowerCase().includes(q)) : RESTAURANTS.filter((r) => mine.has(r.id)))
+    .map((r) => [r, distanceMiles(home, r)]).sort((a, b) => a[1] - b[1]).slice(0, 25);
+  const row = ([r, mi]) => `<div class="pref-row"><span>${esc(r.name)}<br><span class="small muted">${esc(r.cuisine)}${r.city ? ` · ${esc(r.city)}` : ''} · ${mi.toFixed(1)} mi</span></span><span class="row"><label class="check small"><input type="checkbox" data-change="fav" data-arg="${r.id}" ${p.favoriteRestaurants.includes(r.id) ? 'checked' : ''}> Fav</label><label class="check small"><input type="checkbox" data-change="exclude" data-arg="${r.id}" ${p.excludedRestaurants.includes(r.id) ? 'checked' : ''}> Block</label>${g.sharedExclusions.includes(r.id) || g.pendingExclusions[r.id] ? '' : btn('Block for us', 'shared-block', { arg: r.id, cls: 'small ghost' })}</span></div>`;
+  return `<label class="field" for="psearch">Find a restaurant</label><input id="psearch" type="search" data-change="psearch" placeholder="Name, like “Satchel’s”" value="${esc(ui.placeQuery || '')}">
+    <div style="margin-top:8px">${list.length ? list.map(row).join('') : `<p class="small muted">${q ? 'No match. Try part of the name.' : 'Your faves and blocked places show here. Search to add some.'}</p>`}</div>`;
+}
+
 screens.us = () => {
   const p = state.profiles[me];
   const g = state.group;
@@ -693,14 +717,15 @@ screens.us = () => {
       : people().length < 6 ? `<label class="field" for="newname">Add someone</label><div class="row"><input id="newname" type="text" maxlength="24" placeholder="Their name" style="flex:1">${btn('Add', 'member-add', { cls: 'small' })}</div><p class="hint">Each person gets their own private food profile and favorites. Hand them the phone with ⇄.</p>` : '<p class="hint">Six is the max.</p>'}
   </div>
   <div class="panel"><h2>Restaurants${USING_REAL_DATA ? '' : ' (demo list)'}</h2>
-    <details class="group"><summary>Favorites & personal blocks</summary>${RESTAURANTS.map((r) => `<div class="pref-row"><span>${esc(r.name)}</span><span class="row"><label class="check small"><input type="checkbox" data-change="fav" data-arg="${r.id}" ${p.favoriteRestaurants.includes(r.id) ? 'checked' : ''}> Fav</label><label class="check small"><input type="checkbox" data-change="exclude" data-arg="${r.id}" ${p.excludedRestaurants.includes(r.id) ? 'checked' : ''}> Block</label></span></div>`).join('')}</details>
+    ${USING_REAL_DATA ? placeSearch(p, g) : DEMO_FAV_LIST(p)}
     <h3 style="margin-top:14px">Shared blocks (${isGroup() ? 'everyone' : 'both of you'} agreed)</h3>
     ${g.sharedExclusions.length ? g.sharedExclusions.map((id) => `<div class="pref-row"><span>${esc(RESTAURANT_BY_ID[id].name)}</span>${btn('Unblock', 'unblock', { arg: id, cls: 'small secondary' })}</div>`).join('') : '<p class="small muted">None yet.</p>'}
     ${pending.map(([id, ap]) => `<div class="pref-row"><span>${esc(RESTAURANT_BY_ID[id].name)} <span class="small muted">· proposed</span></span>${ap[me] ? `<span class="small muted">Waiting on ${listNames(people().filter((x) => !ap[x]))}</span>` : `<span class="row">${btn('Agree', 'shared-block', { arg: id, cls: 'small' })}${btn('Decline', 'decline-block', { arg: id, cls: 'small secondary' })}</span>`}</div>`).join('')}
-    <label class="field" for="propose">Propose a shared block</label>
-    <select id="propose" data-change="propose"><option value="">Choose a restaurant…</option>${RESTAURANTS.filter((r) => !g.sharedExclusions.includes(r.id) && !g.pendingExclusions[r.id]).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
+    ${USING_REAL_DATA ? '' : `<label class="field" for="propose">Propose a shared block</label>
+    <select id="propose" data-change="propose"><option value="">Choose a restaurant…</option>${RESTAURANTS.filter((r) => !g.sharedExclusions.includes(r.id) && !g.pendingExclusions[r.id]).map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>`}
   </div>
-  <div class="panel"><h2>Danger zone</h2>${btn('Reset all demo data', 'reset', { cls: 'small danger' })}</div>`;
+  ${USING_REAL_DATA ? `<div class="panel small"><h2>Where the data comes from</h2><p class="muted">Restaurant listings: Overture Maps Foundation open map data (overturemaps.org). Typical dishes: idc.’s own cuisine lists. Photos: credited in the app’s source files.</p></div>` : ''}
+  <div class="panel"><h2>Danger zone</h2>${btn(USING_REAL_DATA ? 'Reset my data on this phone' : 'Reset all demo data', 'reset', { cls: 'small danger' })}</div>`;
 };
 
 screens.history = () => {
@@ -733,7 +758,7 @@ function render() {
     app.querySelector('h1')?.focus();
     return;
   }
-  app.innerHTML = `<div class="wrap${me ? ' has-tabs' : ''}">${header()}<main>${body}</main><div class="footer">${USING_REAL_DATA ? 'idc. · menus from each restaurant’s own source, dated on each place · always confirm allergies with the restaurant' : 'idc. v2 prototype · fictional demo data · no real menus, hours, delivery or ordering'}</div></div>${tabBar()}`;
+  app.innerHTML = `<div class="wrap${me ? ' has-tabs' : ''}">${header()}<main>${body}</main><div class="footer">${USING_REAL_DATA ? 'idc. beta · real places, typical dishes until we read each menu · confirm hours and allergies with the restaurant' : 'idc. v2 prototype · fictional demo data · no real menus, hours, delivery or ordering'}</div></div>${tabBar()}`;
   app.querySelectorAll('img[data-fallback]').forEach((img) => {
     const fail = () => { img.closest('.card')?.classList.add('noimg'); if (!img.closest('.card')) img.style.visibility = 'hidden'; };
     if (img.complete && img.naturalWidth === 0 && img.src) fail();
@@ -950,6 +975,8 @@ app.addEventListener('change', (e) => {
     case 'time': return patchSettings({ time: { kind: 'at', at: v } });
     case 'when': return patchSettings({ time: ['asap', 'later'].includes(v) ? { kind: v, at: draftSettings().time.at } : { kind: 'at', at: v } });
     case 'radius': return patchSettings({ radius: Number(v) });
+    case 'psearch': ui.placeQuery = v; return render();
+    case 'area': { const a = REAL_AREAS[v]; if (a) patchSettings({ location: { name: a.name, lat: a.lat, lng: a.lng, gps: false } }); return undefined; }
     case 'loc': return patchSettings({ location: { ...(draftSettings().location.gps ? DEMO_REGION : draftSettings().location), name: v || 'Alachua, FL', gps: false } });
     case 'review': state = S.setAnswer(me, arg, v); return render();
     case 'reason': ui.reason = v; return undefined;

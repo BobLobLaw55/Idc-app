@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // local or global (NODE_PATH) install
 import assert from 'node:assert/strict';
 
-const BASE = process.argv[2] || 'http://localhost:8765/';
+const BASE = process.argv[2] || 'http://localhost:8765/?demo';
 const SHOTS = process.argv[3] || null;
 const results = [];
 const check = async (name, fn) => {

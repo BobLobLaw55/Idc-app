@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import assert from 'node:assert/strict';
 
-const BASE = process.argv[2] || 'http://localhost:8765/';
+const BASE = process.argv[2] || 'http://localhost:8765/?demo';
 const SHOTS = process.argv[3] || null;
 const results = [];
 const check = async (name, fn) => { try { await fn(); results.push(['PASS', name]); } catch (e) { results.push(['FAIL', name, e.message]); } };

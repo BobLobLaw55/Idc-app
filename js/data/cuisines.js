@@ -1,0 +1,36 @@
+// Cuisine templates for real places we don't have a menu for yet. These are TYPICAL dishes for
+// the cuisine (verification 'category'), never presented as the restaurant's actual menu.
+// price = rough $ per person (estimate), atmosphere = default feel, bar = drinks we assume
+// ([] = unknown, which never satisfies "With lube").
+export const CUISINES = {
+  pizza: { label: 'Pizza', foods: ['pizza', 'calzone', 'wings', 'salad'], price: 16, atmosphere: ['casual'] },
+  mexican: { label: 'Mexican', foods: ['tacos', 'burrito', 'quesadilla', 'enchiladas', 'fajitas', 'nachos', 'burritobowl'], price: 17, atmosphere: ['casual'] },
+  sushi: { label: 'Sushi', foods: ['sushi', 'premiumsushi', 'teriyaki', 'dumplings'], price: 28, atmosphere: ['casual', 'romantic'] },
+  japanese: { label: 'Japanese', foods: ['sushi', 'ramen', 'teriyaki', 'hibachi', 'dumplings'], price: 25, atmosphere: ['casual'] },
+  hibachi: { label: 'Hibachi', foods: ['hibachi', 'friedrice', 'teriyaki', 'sushi'], price: 30, atmosphere: ['casual'] },
+  chinese: { label: 'Chinese', foods: ['friedrice', 'lomein', 'dumplings', 'generaltso', 'stirfry'], price: 15, atmosphere: ['casual'] },
+  thai: { label: 'Thai', foods: ['padthai', 'curry', 'friedrice', 'stirfry'], price: 18, atmosphere: ['casual'] },
+  vietnamese: { label: 'Vietnamese', foods: ['pho', 'friedrice', 'stirfry'], price: 16, atmosphere: ['casual'] },
+  korean: { label: 'Korean', foods: ['friedrice', 'stirfry', 'dumplings'], price: 22, atmosphere: ['casual'] },
+  ramen: { label: 'Ramen', foods: ['ramen', 'dumplings', 'friedrice'], price: 18, atmosphere: ['casual'] },
+  indian: { label: 'Indian', foods: ['curry', 'vegentree'], price: 20, atmosphere: ['casual'] },
+  asian: { label: 'Asian', foods: ['friedrice', 'lomein', 'stirfry', 'dumplings', 'teriyaki'], price: 17, atmosphere: ['casual'] },
+  burgers: { label: 'Burgers', foods: ['burger', 'cheeseburger', 'loadedfries', 'chickensandwich'], price: 14, atmosphere: ['casual', 'quick'] },
+  wings: { label: 'Wings', foods: ['wings', 'wingsboneless', 'tenders', 'loadedfries'], price: 17, atmosphere: ['casual'] },
+  chicken: { label: 'Chicken', foods: ['friedchicken', 'tenders', 'chickensandwich', 'macncheese'], price: 12, atmosphere: ['quick', 'casual'] },
+  bbq: { label: 'BBQ', foods: ['brisket', 'ribs', 'pulledpork', 'bbqplatter', 'macncheese'], price: 20, atmosphere: ['casual'] },
+  steakhouse: { label: 'Steakhouse', foods: ['steak', 'filet', 'ribeye', 'salmon', 'salad'], price: 45, atmosphere: ['upscale', 'romantic'], bar: ['beer', 'wine', 'cocktails'] },
+  seafood: { label: 'Seafood', foods: ['shrimp', 'salmon', 'friedfish', 'fishtacos', 'crabcakes', 'oysters', 'mahi', 'seafoodpasta'], price: 28, atmosphere: ['casual'] },
+  italian: { label: 'Italian', foods: ['spaghetti', 'alfredo', 'lasagna', 'chickenparm', 'ravioli', 'pizza'], price: 24, atmosphere: ['casual', 'romantic'] },
+  mediterranean: { label: 'Mediterranean', foods: ['gyro', 'kebab', 'falafel', 'medbowl'], price: 18, atmosphere: ['casual'] },
+  sandwiches: { label: 'Sandwiches', foods: ['sandwich', 'wrap', 'philly', 'soup', 'salad'], price: 13, atmosphere: ['quick', 'casual'] },
+  diner: { label: 'Diner & breakfast', foods: ['breakfast', 'burger', 'sandwich', 'chickensandwich', 'soup'], price: 16, atmosphere: ['casual'] },
+  southern: { label: 'Southern', foods: ['friedchicken', 'macncheese', 'shrimpgrits', 'pulledpork'], price: 18, atmosphere: ['casual'] },
+  caribbean: { label: 'Caribbean', foods: ['friedchicken', 'curry'], price: 16, atmosphere: ['casual'] },
+  cuban: { label: 'Cuban', foods: ['sandwich', 'pulledpork'], price: 15, atmosphere: ['casual'] },
+  poke: { label: 'Poke', foods: ['poke', 'grainbowl'], price: 16, atmosphere: ['quick', 'casual'] },
+  healthy: { label: 'Salads & bowls', foods: ['salad', 'grainbowl', 'vegentree', 'medbowl'], price: 15, atmosphere: ['quick', 'casual'] },
+  hotdogs: { label: 'Hot dogs', foods: ['hotdog', 'loadedfries'], price: 11, atmosphere: ['quick'] },
+  american: { label: 'American', foods: ['burger', 'wings', 'tenders', 'sandwich', 'salad', 'loadedfries'], price: 20, atmosphere: ['casual'] },
+  pub: { label: 'Bar & grill', foods: ['burger', 'wings', 'tenders', 'loadedfries', 'nachos'], price: 20, atmosphere: ['casual'], bar: ['beer', 'cocktails'] },
+};

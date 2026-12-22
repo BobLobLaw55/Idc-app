@@ -42,6 +42,10 @@ A two-person dinner decider. Each person swipes on foods (or taps **idc. You Kno
 | Matching: hard constraints, 60/15/10/10/5 ranking, weaker match counts most | ✅ Built |
 | Groups of 2–6 on one phone: add/remove people in **Us**, each with their own private food profile and favorites; every place must have a dish for every person (from tonight's picks, or their saved favorites if they skipped) | ✅ Built (same phone or tabs only) |
 | Groups of 3+: everyone privately ranks the Final Three (3/2/1 points), ties go to more first-place votes, then the better match; runner-up is the backup | ✅ Built |
+| Real places: ~9,000 restaurants around Gainesville/Alachua, Ocala, Jacksonville and Rochester NY from Overture open map data; matched on typical dishes for their cuisine until menus are read; hours, price, delivery and bar marked unchecked. Demo list still at `?demo` | ✅ Live (beta) |
+| Final Three spreads across different cuisines when it can | ✅ Built |
+| Menus read from restaurant websites (Claude API) | ⏳ Needs an Anthropic API key as a GitHub secret |
+| Live "open now" check for the final picks (Google Places) | ⏳ Needs a Google Maps key as a GitHub secret |
 | Real accounts (separate phones, profiles that follow you) | ⏳ Waiting on Supabase project |
 | The Final Three: one private move each (Eliminate *or* Really want this!), confirmed on the tile; deterministic tiebreak; backup | ✅ Built |
 | Favorites fallback when tonight's cravings find fewer than three places | ✅ Built |

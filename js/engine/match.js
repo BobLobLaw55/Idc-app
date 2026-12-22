@@ -42,6 +42,8 @@ export function hoursOn(r, hour, now = new Date()) {
 }
 
 export function openAt(r, hour, method, now = new Date()) {
+  // Real places we haven't checked hours for yet: allowed, but ranked lower and labeled "confirm hours".
+  if (r.hoursUnknown) return true;
   const hrs = hoursOn(r, hour, now);
   if (!hrs) return false; // closed that day, or unknown hours (never treated as open)
   const [open, close] = hrs;
@@ -339,6 +341,7 @@ export function scoreRestaurant(r, ctx, opts = {}) {
     budget: !s.budget || r.price <= s.budget ? 1 : Math.max(0, 1 - (r.price / s.budget - 1) / (CONFIG.budgetSlack - 1)),
     hours: (() => {
       const h = mealHour(s.time, ctx.now);
+      if (r.hoursUnknown) return 0.5;
       const hrs = hoursOn(r, h, ctx.now);
       return !hrs || hrs[1] - (h < 5 ? h + 24 : h) < 1.5 ? 0.6 : 1;
     })(),
@@ -363,6 +366,25 @@ export function rankRestaurants(ctx, opts) {
  * SAVED FAVORITES (still honoring styles, blocks, allergies, budget, hours and tonight's "Nah"s).
  * Those ids are returned in `fallback`.
  */
+/**
+ * Three DIFFERENT kinds of food when possible: walk the ranking and skip a place whose cuisine is
+ * already in the three, then fill any gaps in rank order. Three pizza places isn't a choice.
+ */
+export function spreadCuisines(ids, ctx, n = 3) {
+  const byId = new Map(ctx.restaurants.map((r) => [r.id, r]));
+  const kind = (id) => { const r = byId.get(id); return r?.cuisineKey || r?.cuisine || id; };
+  const out = [];
+  const seen = new Set();
+  for (const id of ids) {
+    if (out.length >= n) break;
+    if (seen.has(kind(id))) continue;
+    out.push(id);
+    seen.add(kind(id));
+  }
+  for (const id of ids) { if (out.length >= n) break; if (!out.includes(id)) out.push(id); }
+  return out;
+}
+
 export function finalThree(ctx) {
   const ranked = rankRestaurants({ ...ctx, fallback: [] }).map((x) => x.id);
   let fav = [];
@@ -370,7 +392,10 @@ export function finalThree(ctx) {
     fav = rankRestaurants({ ...ctx, fallback: [], sessionRejected: [...(ctx.sessionRejected || []), ...ranked] }, { values: favoriteValues(ctx) }).map((x) => x.id);
   }
   const all = [...ranked, ...fav];
-  if (all.length) return { candidates: all.slice(0, 3), pool: all.slice(3), total: all.length, tonight: ranked.length, fallback: fav, relaxed: [], saved: null };
+  if (all.length) {
+    const candidates = spreadCuisines(all, ctx);
+    return { candidates, pool: all.filter((id) => !candidates.includes(id)), total: all.length, tonight: ranked.length, fallback: fav, relaxed: [], saved: null };
+  }
   return stretchThree(ctx);
 }
 
@@ -427,5 +452,6 @@ export function whyMatched(scored, names) {
 /** Menu line to show for a pick, without inventing a specific entrée for category-level evidence. */
 export function pickLabel(pick) {
   if (!pick) return 'Nothing verified';
+  if (pick.item.typical) return `${foodName(pick.foodId)} · typical for this kind of place`;
   return pick.item.verification === 'dish' ? pick.item.name : `${foodName(pick.foodId)} — category verified, dish not listed`;
 }

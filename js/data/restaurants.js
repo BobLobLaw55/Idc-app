@@ -144,6 +144,9 @@ const R = [
 ];
 
 import { REAL_RESTAURANTS } from './real-restaurants.js';
+import { PLACES, AREAS, PLACES_DATE } from './real-places.js';
+import { CUISINES } from './cuisines.js';
+import { FOOD_BY_ID } from './foods.js';
 
 const DEMO_RESTAURANTS = R.map((r) => ({
   id: r.id,
@@ -173,8 +176,42 @@ const DEMO_RESTAURANTS = R.map((r) => ({
   })),
 }));
 
-// Real data, when there is any, replaces the demo list entirely (never a mix of real and fictional).
-export const USING_REAL_DATA = REAL_RESTAURANTS.length > 0;
-export const RESTAURANTS = USING_REAL_DATA ? REAL_RESTAURANTS.map((r) => ({ demo: false, bar: [], specials: [], deliveryRadius: 0, ...r })) : DEMO_RESTAURANTS;
+// Real places from open map data (Overture). Until a place's menu is read, it gets its cuisine's
+// TYPICAL dishes (verification 'category'), and hours/price/delivery are marked unchecked.
+function expandPlace([oid, name, c, lat, lng, flags, city, area]) {
+  const cu = CUISINES[c];
+  const id = `o_${oid}`;
+  const bar = flags & 1 ? ['beer', 'cocktails'] : cu.bar || [];
+  const truck = !!(flags & 4);
+  return {
+    id, overtureId: oid, name, demo: false, cuisine: cu.label, cuisineKey: c, city, area,
+    atmosphere: flags & 2 ? ['quick', 'casual'] : cu.atmosphere, price: cu.price, priceEstimated: true,
+    lat, lng, bar, barUnknown: !bar.length,
+    services: { dinein: !truck, pickup: true, delivery: !truck }, deliveryRadius: 6, deliveryUnknown: true,
+    hours: null, weekHours: null, hoursUnknown: true,
+    menuDate: null, menuTypical: true, specials: [], verifiedOn: PLACES_DATE,
+    source: 'Overture Maps Foundation (open map data)',
+    menu: cu.foods.map((f, j) => ({ id: `${id}-m${j + 1}`, name: null, foods: [f], price: null, verification: 'category', typical: true, veg: !!FOOD_BY_ID[f]?.veg })),
+  };
+}
+
+/**
+ * Which list the app runs on. Real places by default in the browser; the fictional demo list in
+ * Node (unit tests) or when opened with ?demo (end-to-end tests). ?demo=0 switches back.
+ * Real and fictional places are never mixed.
+ */
+function demoWanted() {
+  if (typeof window === 'undefined') return true;
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('demo')) localStorage.setItem('idc.data', q.get('demo') === '0' ? 'real' : 'demo');
+    return localStorage.getItem('idc.data') === 'demo';
+  } catch { return false; }
+}
+export const USING_REAL_DATA = !demoWanted();
+export const REAL_AREAS = AREAS;
+export const RESTAURANTS = USING_REAL_DATA
+  ? [...REAL_RESTAURANTS.map((r) => ({ demo: false, bar: [], specials: [], deliveryRadius: 0, ...r })), ...PLACES.map(expandPlace)]
+  : DEMO_RESTAURANTS;
 
 export const RESTAURANT_BY_ID = Object.fromEntries(RESTAURANTS.map((r) => [r.id, r]));

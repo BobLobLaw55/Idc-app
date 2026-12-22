@@ -1,6 +1,6 @@
 // Session actions: everything that changes shared state goes through here (UI stays dumb).
 import { update, load } from './store.js';
-import { RESTAURANTS, DEMO_REGION } from './data/restaurants.js';
+import { RESTAURANTS, DEMO_REGION, REAL_AREAS, USING_REAL_DATA } from './data/restaurants.js';
 import { buildDeck, partnerFoods, adaptRemaining, bonusFavorites } from './engine/deck.js';
 import { finalThree, PEOPLE, MAX_PEOPLE } from './engine/match.js';
 import { resolveVotes, findReplacement } from './engine/decide.js';
@@ -17,6 +17,11 @@ function currentRestaurants(now = new Date()) {
 }
 
 export const other = (p) => (p === 'A' ? 'B' : 'A');
+/** Where a new dinner searches by default: the person's home area (real data) or the demo region. */
+export function homeLocation(prof) {
+  const a = USING_REAL_DATA && Object.values(REAL_AREAS).find((x) => x.name === prof.home);
+  return a ? { name: a.name, lat: a.lat, lng: a.lng } : { name: prof.home || DEMO_REGION.name, lat: DEMO_REGION.lat, lng: DEMO_REGION.lng };
+}
 export const MAX_CRAVINGS = CONFIG.cravingLimit;
 /** How many CRAVINGs this round has left (the card being changed doesn't count against itself). */
 export const cravingsLeft = (round, exceptId = null) =>
@@ -76,7 +81,7 @@ export function startSession(me, vibes, lube = false) {
         budget: prof.budget ?? 25,
         time: { kind: 'asap', at: '19:00' },
         radius: prof.radius ?? DEMO_REGION.radius,
-        location: { name: prof.home || DEMO_REGION.name, lat: DEMO_REGION.lat, lng: DEMO_REGION.lng },
+        location: homeLocation(prof),
         deliveryAddress: null,
       },
       settingsRequest: null,

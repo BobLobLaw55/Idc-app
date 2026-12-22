@@ -46,3 +46,13 @@ test('Meal day: today by default; a future day is judged on that day', () => {
   assert.equal(localDay(d), '2026-11-07');
   assert.equal(d.getDay(), 6); // Saturday hours apply
 });
+
+test('Final Three spreads across cuisines when it can', async () => {
+  const { spreadCuisines } = await import('../js/engine/match.js');
+  const restaurants = [
+    { id: 'a', cuisineKey: 'pizza' }, { id: 'b', cuisineKey: 'pizza' }, { id: 'c', cuisineKey: 'pizza' },
+    { id: 'd', cuisineKey: 'mexican' }, { id: 'e', cuisineKey: 'sushi' },
+  ];
+  assert.deepEqual(spreadCuisines(['a', 'b', 'c', 'd', 'e'], { restaurants }), ['a', 'd', 'e']);
+  assert.deepEqual(spreadCuisines(['a', 'b', 'c'], { restaurants }), ['a', 'b', 'c'], 'fills with same cuisine if nothing else fits');
+});
